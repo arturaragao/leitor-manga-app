@@ -438,7 +438,7 @@ class Downloader(
             if (!isDownloadSuccessful(download, tmpDir)) {
                 download.status = Download.State.ERROR
                 // KMK -->
-                if (pageList.any { (it.status as? Page.State.Error)?.error?.let(SaudeFontesMotivo::antiRobo) == true }) {
+                if (pageList.any { (it.status as? Page.State.Error)?.error.let { e -> e != null && SaudeFontesMotivo.antiRobo(e) } }) {
                     aposAntiRobo(download)
                 }
                 // KMK <--
@@ -486,7 +486,7 @@ class Downloader(
      */
     private fun aposAntiRobo(download: Download) {
         val id = download.chapter.id
-        val falhas = antiRobo.merge(id, 1, Int::plus) ?: 1
+        val falhas = antiRobo.merge(id, 1) { a, b -> a + b } ?: 1
         logcat(LogPriority.WARN) { "Verificação anti-robô em ${download.chapter.name} (falha $falhas)" }
         if (falhas < 2) return
         antiRobo.remove(id)
@@ -506,7 +506,7 @@ class Downloader(
     /** Artur: há capítulo parado por verificação anti-robô esperando nova tentativa. */
     fun temAntiRoboParado(): Boolean =
         !isRunning && antiRobo.isNotEmpty() &&
-            queueState.value.any { it.status == Download.State.ERROR && it.chapter.id in antiRobo }
+            queueState.value.any { it.status == Download.State.ERROR && antiRobo.containsKey(it.chapter.id) }
     // KMK <--
 
     /**
