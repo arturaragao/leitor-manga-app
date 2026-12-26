@@ -252,6 +252,8 @@ private fun motivoClaro(motivo: SaudeFontesMotivo.Motivo?, cru: String): String 
     SaudeFontesMotivo.Motivo.SemConexao -> stringResource(KMR.strings.saude_fontes_motivo_sem_conexao)
     SaudeFontesMotivo.Motivo.Certificado -> stringResource(KMR.strings.saude_fontes_motivo_certificado)
     is SaudeFontesMotivo.Motivo.OutroHttp -> stringResource(KMR.strings.saude_fontes_motivo_http, motivo.codigo)
+    SaudeFontesMotivo.Motivo.Assinantes -> stringResource(KMR.strings.fontes_obra_erro_assinantes)
+    SaudeFontesMotivo.Motivo.Demorou -> stringResource(KMR.strings.saude_fontes_tempo_esgotado)
     is SaudeFontesMotivo.Motivo.Outro, null -> cru
 }
 // KMK <--

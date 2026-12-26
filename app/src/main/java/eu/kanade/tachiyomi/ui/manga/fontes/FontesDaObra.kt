@@ -9,11 +9,13 @@ import coil3.request.allowHardware
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.ExtensoesRecomendadas
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.browse.source.saude.SaudeFontesMotivo
 import eu.kanade.tachiyomi.ui.security.SecretVaultManager
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import exh.log.xLogE
@@ -61,6 +63,10 @@ object FontesDaObra {
     private const val PARALELO = 5
     private const val TEMPO_LIMITE_MS = 15_000L
     private const val TEMPO_LIMITE_PT_MS = 25_000L
+
+    /** Artur: fonte lenta que estourou o tempo tenta mais uma vez com este tempo antes de virar erro. */
+    private const val TEMPO_NOVA_TENTATIVA_MS = 25_000L
+    private const val TEMPO_ESGOTADO = "Tempo esgotado"
     private const val FOLGA_MIN_CAPITULOS_MS = 500L
     private const val TEMPO_EXTERNOS_MS = 6_000L
     private const val PARALELO_CONFERIR = 4
@@ -83,6 +89,8 @@ object FontesDaObra {
         val talvez: List<FonteAchada> = emptyList(),
         /** Artur: conferindo capas/sinopses dos candidatos da busca larga. */
         val conferindo: Boolean = false,
+        /** Artur: fontes com erro sendo testadas de novo (depois de voltar do site/login). */
+        val testando: Set<Long> = emptySet(),
     ) {
         /** Capas que vieram de cada fonte achada (para "Escolher capa e nome"). */
         val capas: List<CapaDeFonte>
@@ -107,6 +115,12 @@ object FontesDaObra {
 
     /** Chave do aprendizado (a do [ObraGrupo]) de cada obra aberta nesta sessão. */
     private val chavesObra = ConcurrentHashMap<String, String>()
+
+    /** Artur: última busca de cada obra, para testar de novo só uma fonte (argumento = id da fonte). */
+    private val ultimasBuscas = ConcurrentHashMap<String, suspend (Long) -> Unit>()
+
+    /** Artur: fontes que ele abriu no site (login/Cloudflare) e devem ser testadas de novo ao voltar. */
+    private val pendentes = ConcurrentHashMap<String, Set<Long>>()
 
     /** Cache de buscas da sessão ("sourceId|termo" → resultados). */
     private val cacheBuscas = ConcurrentHashMap<String, List<SManga>>()
@@ -139,6 +153,9 @@ object FontesDaObra {
         if (!forcar && (atual.buscando || atual.buscou)) return
         trabalhos.remove(chave)?.cancel()
         fluxo.update { it.copy(buscando = true) }
+        ultimasBuscas[chave] = { somente ->
+            executar(manga, nomes, ingles, titulosPt, chaveObra, sinopses, anilistId, fluxo, somente)
+        }
         trabalhos[chave] = escopo.launch {
             try {
                 executar(manga, nomes, ingles, titulosPt, chaveObra, sinopses, anilistId, fluxo)
@@ -148,6 +165,51 @@ object FontesDaObra {
                 xLogE("Fontes desta obra: busca interrompida", e)
             }
             fluxo.update { it.copy(buscando = false, buscou = true, conferindo = false) }
+            testarPendentes(manga)
+        }
+    }
+
+    /** Artur: ele vai abrir o site desta fonte (login/Cloudflare); ao voltar, [testarPendentes] testa de novo. */
+    fun marcarParaTestar(manga: Manga, sourceId: Long) {
+        pendentes.merge(chave(manga), setOf(sourceId)) { a, b -> a + b }
+    }
+
+    /** Testa de novo as fontes marcadas (fica para o fim da busca geral se ela ainda está rodando). */
+    fun testarPendentes(manga: Manga) {
+        val chave = chave(manga)
+        if (fluxo(manga).value.buscando) return
+        pendentes.remove(chave)?.forEach { testarDeNovo(manga, it) }
+    }
+
+    /**
+     * Refaz a busca só nesta fonte (com erro na lista ou achada sem capítulos). Se agora funciona, sai de
+     * "Fontes com erro" (achou = entra na lista; respondeu sem achar = só some do erro).
+     */
+    fun testarDeNovo(manga: Manga, sourceId: Long) {
+        val refazer = ultimasBuscas[chave(manga)] ?: return
+        val fluxo = fluxo(manga)
+        val e = fluxo.value
+        if (e.buscando || sourceId in e.testando) return
+        val antigo = e.comErro.firstOrNull { it.sourceId == sourceId }
+        if (antigo == null && e.achadas.none { it.sourceId == sourceId && it.erro != null }) return
+        fluxo.update { it.copy(testando = it.testando + sourceId) }
+        escopo.launch {
+            try {
+                refazer(sourceId)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                xLogE("Fontes desta obra: novo teste falhou", ex)
+            }
+            // o erro antigo só fica se o novo teste não publicou outro erro nem achou a obra (aí ele já foi trocado)
+            fluxo.update { s ->
+                val falhouDeNovo = s.comErro.any { it.sourceId == sourceId && it !== antigo }
+                s.copy(
+                    comErro = if (falhouDeNovo) s.comErro else s.comErro.filterNot { it === antigo },
+                    testando = s.testando - sourceId,
+                    conferindo = false,
+                )
+            }
         }
     }
 
@@ -172,11 +234,15 @@ object FontesDaObra {
                 )
             }.getOrDefault(emptySet())
         }
+        // Artur: extensões que ele tirou (só para assinantes / site morto) não são procuradas
+        val desativadas = runCatching { Injekt.get<ExtensionManager>().idsFontesDesativadas() }.getOrDefault(emptySet())
         return sourceManager.getVisibleSources()
             .asSequence()
             .filterIsInstance<CatalogueSource>()
             .filter {
                 it.id != atualId &&
+                    it.id !in desativadas &&
+                    !ExtensoesRecomendadas.desativada(null, it.name) &&
                     it.id != MERGED_SOURCE_ID &&
                     !it.isLocalOrStub() &&
                     idiomaHabilitado(it.lang, enabledLanguages) &&
@@ -211,9 +277,12 @@ object FontesDaObra {
         sinopses: List<String>,
         anilistId: Int?,
         fluxo: MutableStateFlow<Estado>,
+        // Artur: só esta fonte (novo teste depois do login), sem zerar a lista
+        somente: Long? = null,
     ) {
         val fonteAtual = (Injekt.get<SourceManager>().get(manga.source) as? CatalogueSource)
             ?.takeUnless { it.id == MERGED_SOURCE_ID || it.isLocalOrStub() }
+            ?.takeIf { somente == null || it.id == somente }
         // Artur: obra aberta por uma fonte PT-BR => o título dela é apelido da obra (vale para as outras fontes PT)
         if (fonteAtual != null && FontesPtLogic.ehPt(fonteAtual.lang)) {
             ApelidosObra.aprenderApelido(chaveObra, manga.ogTitle)
@@ -221,11 +290,13 @@ object FontesDaObra {
         val baseNomes = (nomes + titulosPt + manga.title + manga.ogTitle).filter { it.isNotBlank() }
         val ingles = inglesDado?.takeIf { it.isNotBlank() } ?: FontesDaObraLogic.adivinharIngles(baseNomes, manga.ogTitle)
         val aprendidos = ApelidosObra.apelidos(chaveObra)
-        val fontes = fontesHabilitadas(manga.source)
+        val fontes = fontesHabilitadas(manga.source).filter { somente == null || it.id == somente }
         val rejeitados = ApelidosObra.rejeitados(chaveObra)
         val vinculos = ApelidosObra.vinculos(chaveObra).associateBy { it.sourceId }
         val rank = FontesPtLogic.termoRank(listOfNotNull(ingles) + baseNomes)
-        fluxo.value = Estado(buscando = true, total = fontes.size + (if (fonteAtual != null) 1 else 0))
+        if (somente == null) {
+            fluxo.value = Estado(buscando = true, total = fontes.size + (if (fonteAtual != null) 1 else 0))
+        }
         val candidatos = java.util.Collections.synchronizedList(mutableListOf<Candidato>())
 
         fun publicar(resultado: ResultadoBusca) {
@@ -475,7 +546,7 @@ object FontesDaObra {
     }
 
     private suspend fun daFonteAtual(fonte: CatalogueSource, manga: Manga): FonteAchada {
-        val resCaps = capitulosDe(fonte, manga.toSManga(), TEMPO_LIMITE_MS)
+        val resCaps = capitulosDe(fonte, manga.toSManga(), TEMPO_LIMITE_MS, TEMPO_NOVA_TENTATIVA_MS)
         val capitulos = resCaps.lista
         val (resumo, ultima) = if (capitulos != null) {
             resumoDe(manga.title, capitulos) to FontesDaObraLogic.ultimaData(capitulos.map { it.date_upload })
@@ -513,7 +584,8 @@ object FontesDaObra {
             url = v.url
             title = v.titulo
         }
-        return ResultadoBusca.Achada(montarAchada(fonte, sManga, capitulosDe(fonte, sManga, TEMPO_LIMITE_MS), v.motivo))
+        val resCaps = capitulosDe(fonte, sManga, TEMPO_LIMITE_MS, TEMPO_NOVA_TENTATIVA_MS)
+        return ResultadoBusca.Achada(montarAchada(fonte, sManga, resCaps, v.motivo))
     }
 
     private fun montarAchada(
@@ -560,6 +632,8 @@ object FontesDaObra {
         rejeitados: Set<String>,
         coletar: ((Candidato) -> Unit)?,
         rank: String?,
+        // Artur: 2ª tentativa de fonte que demorou demais (tempo 50% maior)
+        segunda: Boolean = false,
     ): ResultadoBusca {
         val chaves = FontesDaObraLogic.chaves(todosNomes)
         val chavesApelidos = FontesDaObraLogic.chaves(apelidos) -
@@ -567,7 +641,7 @@ object FontesDaObra {
         val chavesPalavras = todosNomes.map { FontesDaObraLogic.palavrasSignificativas(it).toSet() }
             .filter { it.size >= 2 }
             .distinct()
-        val tempo = if (coletar != null) TEMPO_LIMITE_PT_MS else TEMPO_LIMITE_MS
+        val tempo = (if (coletar != null) TEMPO_LIMITE_PT_MS else TEMPO_LIMITE_MS).let { if (segunda) it * 3 / 2 else it }
         val inicio = System.currentTimeMillis()
         var ultimoErro: String? = null
         var respondeu = false
@@ -612,8 +686,12 @@ object FontesDaObra {
             val erroFinal = when {
                 respondeu -> null
                 ultimoErro != null -> ultimoErro
-                expirou -> "Tempo esgotado"
+                expirou -> TEMPO_ESGOTADO
                 else -> null
+            }
+            // Artur: fonte lenta tenta mais uma vez antes de ir para "Fontes com erro"
+            if (erroFinal != null && !segunda && demorou(erroFinal)) {
+                return procurarNaFonte(fonte, termos, todosNomes, apelidos, ingles, rejeitados, coletar, rank, segunda = true)
             }
             return if (erroFinal != null) {
                 ResultadoBusca.Falha(
@@ -634,12 +712,9 @@ object FontesDaObra {
         } else {
             MotivoFonte.NOME
         }
-        val resto = tempo - (System.currentTimeMillis() - inicio)
-        val resCaps = if (resto > FOLGA_MIN_CAPITULOS_MS) {
-            capitulosDe(fonte, achado, resto)
-        } else {
-            CapitulosResultado(null, "Tempo esgotado")
-        }
+        // Artur: capítulos que estouram o tempo ganham mais uma tentativa antes de virar erro
+        val resto = (tempo - (System.currentTimeMillis() - inicio)).coerceAtLeast(FOLGA_MIN_CAPITULOS_MS)
+        val resCaps = capitulosDe(fonte, achado, resto, TEMPO_NOVA_TENTATIVA_MS)
         return ResultadoBusca.Achada(montarAchada(fonte, achado, resCaps, motivo))
     }
 
@@ -682,7 +757,7 @@ object FontesDaObra {
                 val achada = montarAchada(
                     fonte,
                     sManga,
-                    capitulosDe(fonte, sManga, TEMPO_LIMITE_MS),
+                    capitulosDe(fonte, sManga, TEMPO_LIMITE_MS, TEMPO_NOVA_TENTATIVA_MS),
                     MotivoFonte.VINCULADA,
                 )
                 fluxo.update { e ->
@@ -742,8 +817,16 @@ object FontesDaObra {
         },
     )
 
-    /** Lista de capítulos da fonte (como a fonte reserva lê), preservando o erro se falhou ou estourou o tempo. */
-    private suspend fun capitulosDe(fonte: CatalogueSource, sManga: SManga, tempoMs: Long): CapitulosResultado {
+    /**
+     * Lista de capítulos da fonte (como a fonte reserva lê), preservando o erro se falhou ou estourou o tempo.
+     * Artur: se demorou demais e há [novaTentativaMs], tenta mais uma vez com esse tempo.
+     */
+    private suspend fun capitulosDe(
+        fonte: CatalogueSource,
+        sManga: SManga,
+        tempoMs: Long,
+        novaTentativaMs: Long? = null,
+    ): CapitulosResultado {
         var erro: String? = null
         val lista = withTimeoutOrNull(tempoMs) {
             try {
@@ -756,11 +839,15 @@ object FontesDaObra {
                 null
             }
         }
-        return if (lista != null) {
-            CapitulosResultado(lista, null)
-        } else {
-            CapitulosResultado(null, erro ?: "Tempo esgotado")
+        return when {
+            lista != null -> CapitulosResultado(lista, null)
+            novaTentativaMs != null && demorou(erro) -> capitulosDe(fonte, sManga, novaTentativaMs)
+            else -> CapitulosResultado(null, erro ?: TEMPO_ESGOTADO)
         }
     }
+
+    /** Artur: sem erro (estourou o nosso tempo) ou erro de tempo da rede = vale tentar de novo. */
+    private fun demorou(erro: String?): Boolean =
+        erro == null || SaudeFontesMotivo.classificar(erro) == SaudeFontesMotivo.Motivo.Demorou
 }
 // KMK <--

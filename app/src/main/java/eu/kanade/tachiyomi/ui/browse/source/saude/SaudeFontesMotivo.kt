@@ -17,6 +17,12 @@ object SaudeFontesMotivo {
         /** 404/410: endereço mudou; a extensão pode precisar de atualização. */
         data class EnderecoMudou(val codigo: Int) : Motivo
 
+        /** Artur: o site virou só para assinantes (pago). */
+        data object Assinantes : Motivo
+
+        /** Artur: a fonte demorou demais para responder (tempo esgotado). */
+        data object Demorou : Motivo
+
         data object MuitosPedidos : Motivo
         data object SemConexao : Motivo
         data object Certificado : Motivo
@@ -32,6 +38,7 @@ object SaudeFontesMotivo {
         val t = texto.lowercase()
         val codigo = httpRegex.find(texto)?.groupValues?.get(1)?.toIntOrNull()
         return when {
+            t.contains("assinante") || t.contains("subscriber") || t.contains("subscription") -> Motivo.Assinantes
             t.contains("cloudflare") -> Motivo.Cloudflare(codigo)
             t.contains("discord") -> Motivo.Login(discord = true)
             t.contains("login") || t.contains("log in") || t.contains("sign in") || t.contains("entrar") ||
@@ -41,6 +48,7 @@ object SaudeFontesMotivo {
             codigo == 404 || codigo == 410 -> Motivo.EnderecoMudou(codigo)
             codigo == 429 -> Motivo.MuitosPedidos
             codigo != null -> Motivo.OutroHttp(codigo)
+            t.contains("tempo esgotado") || t.contains("timeout") || t.contains("timed out") -> Motivo.Demorou
             t.contains("unable to resolve host") || t.contains("unknownhost") || t.contains("failed to connect") ||
                 t.contains("connection refused") -> Motivo.SemConexao
             t.contains("ssl") || t.contains("certificate") || t.contains("certpath") -> Motivo.Certificado

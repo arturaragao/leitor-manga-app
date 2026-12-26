@@ -553,4 +553,21 @@
     <string name="fontes_obra_pt_vinculada">Linked: %1$s</string>
     <string name="discover_card_leitores">%1$s readers</string>
     <string name="abrir_obra_procurando">Looking for this title in your sources…</string>
+    <!-- Artur 26/12: short error reasons in "Sources of this title" -->
+    <string name="fontes_obra_erro_login">Needs login</string>
+    <string name="fontes_obra_erro_login_discord">Needs login (Discord)</string>
+    <string name="fontes_obra_erro_fora">Site down</string>
+    <string name="fontes_obra_erro_assinantes">Subscribers only</string>
+    <string name="fontes_obra_erro_demorou">Took too long</string>
+    <string name="fontes_obra_erro_cloudflare">Site block (Cloudflare)</string>
+    <string name="fontes_obra_erro_endereco">Address changed</string>
+    <string name="fontes_obra_erro_muitos">Too many requests, try later</string>
+    <string name="fontes_obra_erro_sem_conexao">Site not found</string>
+    <string name="fontes_obra_erro_certificado">Certificate error</string>
+    <string name="fontes_obra_erro_http">Error %1$d</string>
+    <string name="fontes_obra_entrar">Log in</string>
+    <string name="fontes_obra_criar_conta">Sign up</string>
+    <string name="fontes_obra_testando">Testing again…</string>
+    <string name="webview_voltar_site">Back to the site</string>
+    <string name="webview_fora_do_site">This page is not the source\'s site (ad or redirect).</string>
 </resources>
