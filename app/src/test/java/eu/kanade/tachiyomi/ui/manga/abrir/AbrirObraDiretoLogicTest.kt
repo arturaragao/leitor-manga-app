@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.manga.abrir
 
 import eu.kanade.tachiyomi.ui.manga.abrir.AbrirObraDiretoLogic.Achado
+import eu.kanade.tachiyomi.ui.manga.fontes.FontesDaObraLogic
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -44,6 +45,49 @@ class AbrirObraDiretoLogicTest {
             "SSS-Class Suicide Hunter",
             listOf("sss class suicide hunter", " ", "SSS-Geup Jasal Hunter"),
         ) shouldBe listOf("SSS-Class Suicide Hunter", "SSS-Geup Jasal Hunter")
+    }
+
+    @Test
+    fun `termos da fonte PT usam apelidos e dicionario antes do ingles`() {
+        AbrirObraDiretoLogic.termos(
+            pt = true,
+            ingles = "SSS-Class Revival Hunter",
+            nomes = listOf("SSS-Class Revival Hunter", "SSS-Class Suicide Hunter"),
+            apelidos = listOf("Caçador Suicida Rank-SSS"),
+            candidatosPt = listOf("Caçador Suicida", "Suicida", "Caçador"),
+        ) shouldBe listOf("Caçador Suicida Rank-SSS", "Caçador Suicida", "Suicida", "SSS-Class Revival Hunter")
+    }
+
+    @Test
+    fun `termos das outras fontes usam ingles e nomes latinos`() {
+        AbrirObraDiretoLogic.termos(
+            pt = false,
+            ingles = "SSS-Class Revival Hunter",
+            nomes = listOf("SSS-Class Revival Hunter", "SSS-Class Suicide Hunter", "SSS급 자살헌터", "SSS-geup Jasal Hunter"),
+            apelidos = emptyList(),
+            candidatosPt = listOf("Caçador Suicida"),
+        ) shouldBe listOf("SSS-Class Revival Hunter", "SSS-Class Suicide Hunter", "SSS-geup Jasal Hunter")
+    }
+
+    @Test
+    fun `MangaDex sai primeiro e casamento pelo nome`() {
+        AbrirObraDiretoLogic.ordemFonte("MangaDex", "all") shouldBe -1
+        AbrirObraDiretoLogic.ordemFonte("Outra", "pt-BR") shouldBe 0
+        AbrirObraDiretoLogic.ordemFonte("Outra", "en") shouldBe 2
+        val nomes = listOf("SSS-Class Revival Hunter", "SSS-Class Suicide Hunter")
+        val chaves = FontesDaObraLogic.chaves(nomes)
+        val palavras = nomes.map { FontesDaObraLogic.palavrasSignificativas(it).toSet() }
+        AbrirObraDiretoLogic.casamentoNome("SSS-Class Suicide Hunter", nomes, chaves, nomes[0], palavras) shouldBe 0
+        AbrirObraDiretoLogic.casamentoNome("Tower of God", nomes, chaves, nomes[0], palavras) shouldBe null
+        AbrirObraDiretoLogic.casamentoNome(null, nomes, chaves, nomes[0], palavras) shouldBe null
+    }
+
+    @Test
+    fun `so guarda vinculo com titulo igual contem ou capa`() {
+        AbrirObraDiretoLogic.vinculoSeguro(0) shouldBe true
+        AbrirObraDiretoLogic.vinculoSeguro(1) shouldBe true
+        AbrirObraDiretoLogic.vinculoSeguro(2) shouldBe false
+        AbrirObraDiretoLogic.vinculoSeguro(AbrirObraDiretoLogic.CASAMENTO_CAPA) shouldBe true
     }
 }
 // Artur <--

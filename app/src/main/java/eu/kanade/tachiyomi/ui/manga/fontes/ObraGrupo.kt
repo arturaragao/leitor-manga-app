@@ -45,6 +45,9 @@ object ObraGrupo {
         membrosPref(chave).getAndSet { it + mangaId.toString() }
     }
 
+    /** Obras locais já registradas neste grupo (Artur: abrir direto do Navegar sem buscar de novo). */
+    fun membros(chave: String): Set<Long> = membrosPref(chave).get().mapNotNull { it.toLongOrNull() }.toSet()
+
     fun chaveDe(mangaId: Long): String? = chaveDePref(mangaId).get().ifEmpty { null }
 
     /** Outras obras do mesmo grupo (sem a própria). */

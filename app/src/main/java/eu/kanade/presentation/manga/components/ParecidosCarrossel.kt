@@ -39,6 +39,7 @@ import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.browse.discover.statusLabel
 import eu.kanade.tachiyomi.ui.manga.RelatedManga
+import eu.kanade.tachiyomi.ui.manga.abrir.PedidoAbrir
 import eu.kanade.tachiyomi.ui.manga.abrir.rememberAbrirObraDireto
 import eu.kanade.tachiyomi.ui.manga.recomendacoes.Recomendacao
 import eu.kanade.tachiyomi.ui.manga.recomendacoes.RecomendacaoLogic
@@ -64,6 +65,9 @@ data class ItemParecido(
     /** Artur: nomes da obra (AniList) e o inglês, para achá-la sozinho nas extensões ao tocar. */
     val nomes: List<String> = emptyList(),
     val ingles: String? = null,
+    // Artur: id AniList e capa do AniList (abrir direto aprende o vínculo e confere pela capa)
+    val anilistId: Int? = null,
+    val capaUrl: String? = null,
 )
 
 object ParecidosLogic {
@@ -95,6 +99,8 @@ object ParecidosLogic {
                 status = r.item.media.status ?: casada?.let { statusDaFonte(it.status) },
                 nomes = RecomendacaoLogic.titulosParaBusca(r.item),
                 ingles = r.item.media.titleEnglish,
+                anilistId = r.item.media.id,
+                capaUrl = r.item.media.coverUrl,
             )
         }
         return (itens + sobras.map { ItemParecido(it.title, it.asMangaCover(), null, null, it, statusDaFonte(it.status)) }).take(max)
@@ -141,7 +147,7 @@ fun ParecidosCarrossel(
     }
     val itens = remember(recs, nativas) { ParecidosLogic.juntar(recs.orEmpty(), nativas) }
     val carregando = recs == null || relacionadas?.any { it is RelatedManga.Loading } == true
-    // Artur: obra só do AniList abre direto numa extensão (PT-BR primeiro); sem achar, cai na Busca Global
+    // Artur: obra só do AniList abre direto numa extensão; sem achar, aviso (Busca Global só se ele tocar)
     val abrirObra = rememberAbrirObraDireto()
     if (!carregando && itens.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth()) {
@@ -171,7 +177,9 @@ fun ParecidosCarrossel(
                         .combinedClickable(
                             onClick = {
                                 item.nativa?.let(onAbrirNativa)
-                                    ?: abrirObra.abrir(item.titulo, item.nomes, item.ingles) { onBuscar(item.titulo) }
+                                    ?: abrirObra.abrir(
+                                        PedidoAbrir(item.titulo, item.nomes, item.ingles, item.anilistId, item.capaUrl),
+                                    ) { onBuscar(item.titulo) }
                             },
                             onLongClick = { item.nativa?.let(onSegurarNativa) },
                         ),

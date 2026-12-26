@@ -58,10 +58,13 @@ object ApelidosObra {
         pref("apelidos", chave).getAndSet { FontesPtLogic.adicionarLinha(it, titulo, FontesPtLogic.MAX_APELIDOS, ::norm) }
     }
 
-    /** Guarda a fonte vinculada (uma por fonte) e o título dela como apelido; tira dos rejeitados. */
-    fun vincular(chave: String?, v: FontesPtLogic.Vinculo) {
+    /**
+     * Guarda a fonte vinculada (uma por fonte) e o título dela como apelido ([apelido] = false para fontes que não são
+     * PT-BR: o título é inglês e não precisa virar termo das fontes PT); tira dos rejeitados.
+     */
+    fun vincular(chave: String?, v: FontesPtLogic.Vinculo, apelido: Boolean = true) {
         if (chave == null) return
-        aprenderApelido(chave, v.titulo)
+        if (apelido) aprenderApelido(chave, v.titulo)
         pref("vinculos", chave).getAndSet {
             FontesPtLogic.adicionarLinha(it, FontesPtLogic.codificar(v), FontesPtLogic.MAX_VINCULOS) { l -> l.substringBefore('\t') }
         }

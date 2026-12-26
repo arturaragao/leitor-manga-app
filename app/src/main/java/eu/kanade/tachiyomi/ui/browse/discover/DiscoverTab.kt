@@ -101,6 +101,7 @@ import eu.kanade.presentation.manga.components.JujuMetaRepository
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.manga.abrir.PedidoAbrir
 import eu.kanade.tachiyomi.ui.manga.abrir.rememberAbrirObraDireto
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -168,7 +169,8 @@ fun discoverTab(
     var showSeedPicker by remember { mutableStateOf(false) }
     var showRailsSheet by remember { mutableStateOf(false) }
     // Artur: tocar na obra vai direto para a página dela: a da biblioteca, ou a obra achada sozinha numa extensão
-    // (PT-BR primeiro; a página já mostra "Fontes desta obra"). Sem achar em ~10 s, cai na Busca Global.
+    // (a página já mostra "Fontes desta obra"). Sem achar, aviso com "Procurar em português" / "Escolher manualmente"
+    // (Busca Global só se ele tocar).
     val abrirObra = rememberAbrirObraDireto()
     val onMediaClick: (DiscoverMedia) -> Unit = { media ->
         val libraryId = DiscoverLogic.findInLibrary(media, state.libraryTitleToId)
@@ -176,7 +178,14 @@ fun discoverTab(
             navigator.push(MangaScreen(libraryId))
         } else {
             val (termo, alternativas) = DiscoverLogic.termosBuscaFontes(media)
-            abrirObra.abrir(termo, alternativas, media.titleEnglish) {
+            val pedido = PedidoAbrir(
+                titulo = termo,
+                outrosNomes = alternativas + media.synonyms,
+                ingles = media.titleEnglish,
+                anilistId = media.id,
+                capaUrl = media.coverUrl,
+            )
+            abrirObra.abrir(pedido) {
                 navigator.push(GlobalSearchScreen(termo, alternativas = alternativas))
             }
         }

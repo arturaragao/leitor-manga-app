@@ -225,6 +225,8 @@ object FontesDaObra {
         val rejeitados = ApelidosObra.rejeitados(chaveObra)
         val vinculos = ApelidosObra.vinculos(chaveObra).associateBy { it.sourceId }
         val rank = FontesPtLogic.termoRank(listOfNotNull(ingles) + baseNomes)
+        // Artur: nomes PT prováveis (dicionário de scans) a partir de todos os nomes — só termos, o resultado é conferido
+        val candidatosPt = FontesPtLogic.candidatosPt(listOfNotNull(ingles) + baseNomes)
         fluxo.value = Estado(buscando = true, total = fontes.size + (if (fonteAtual != null) 1 else 0))
         val candidatos = java.util.Collections.synchronizedList(mutableListOf<Candidato>())
 
@@ -302,6 +304,7 @@ object FontesDaObra {
                                                 titulosPt = titulosPt + apelidos,
                                                 sinopse = sinopses.firstOrNull(),
                                             ),
+                                            candidatos = candidatosPt,
                                         )
                                     } else {
                                         base
@@ -315,6 +318,7 @@ object FontesDaObra {
                                         rejeitados = rejeitados,
                                         coletar = if (pt) ({ candidatos += it }) else null,
                                         rank = rank,
+                                        nomesParecido = todosNomes + candidatosPt,
                                     )
                                 }
                                 ensureActive()
@@ -444,7 +448,7 @@ object FontesDaObra {
         return achada to confianca
     }
 
-    private fun capaDe(sourceId: Long, url: String): MangaCover = MangaCover(
+    fun capaDe(sourceId: Long, url: String): MangaCover = MangaCover(
         mangaId = -1000L - (url.hashCode().toLong() and 0x7fffffff),
         sourceId = sourceId,
         isMangaFavorite = false,
@@ -453,7 +457,7 @@ object FontesDaObra {
     )
 
     /** dHash da capa (carregada pelo Coil com o cliente e os headers da fonte); null se não carregou. */
-    private suspend fun hashCapa(data: Any): Long? = try {
+    suspend fun hashCapa(data: Any): Long? = try {
         val ctx = Injekt.get<Application>()
         val req = ImageRequest.Builder(ctx).data(data).size(96, 144).allowHardware(false).build()
         val bmp = ctx.imageLoader.execute(req).image?.asDrawable(ctx.resources)?.getBitmapOrNull()
@@ -542,7 +546,7 @@ object FontesDaObra {
     }
 
     /** Busca na fonte com cache da sessão (a exceção sobe para quem chamou). */
-    private suspend fun buscarComCache(fonte: CatalogueSource, termo: String): List<SManga> {
+    suspend fun buscarComCache(fonte: CatalogueSource, termo: String): List<SManga> {
         val k = "${fonte.id}|${FontesDaObraLogic.normalizar(termo).ifEmpty { termo }}"
         cacheBuscas[k]?.let { return it }
         val r = fonte.getSearchManga(1, termo.sanitize(), fonte.getFilterList()).mangas
@@ -560,6 +564,7 @@ object FontesDaObra {
         rejeitados: Set<String>,
         coletar: ((Candidato) -> Unit)?,
         rank: String?,
+        nomesParecido: List<String> = todosNomes,
     ): ResultadoBusca {
         val chaves = FontesDaObraLogic.chaves(todosNomes)
         val chavesApelidos = FontesDaObraLogic.chaves(apelidos) -
@@ -599,7 +604,7 @@ object FontesDaObra {
                         val url = runCatching { r.url }.getOrNull() ?: return@forEach
                         if (vistos.add(url)) {
                             val t = runCatching { r.title }.getOrNull()
-                            coletar(Candidato(fonte, r, FontesPtLogic.tituloParecido(t, todosNomes, rank)))
+                            coletar(Candidato(fonte, r, FontesPtLogic.tituloParecido(t, nomesParecido, rank)))
                         }
                     }
                 }
