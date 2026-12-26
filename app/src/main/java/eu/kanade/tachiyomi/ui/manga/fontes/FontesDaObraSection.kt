@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,6 +44,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.extension.ExtensionManager
@@ -100,6 +108,23 @@ fun FontesDaObraSection(
     val anilistAtual by rememberUpdatedState(anilistId)
 
     LaunchedEffect(manga.id, chaveObra) { FontesDaObra.registrarChave(manga, chaveObra) }
+
+    // Artur: ao voltar do site (login/Cloudflare), testa de novo sozinho as fontes que ele abriu
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(manga.id, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) FontesDaObra.testarPendentes(manga)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(manga.id) { FontesDaObra.testarPendentes(manga) }
+    val abrirSite: ((sourceId: Long, url: String, titulo: String) -> Unit)? = onAbrirWebView?.let { abrir ->
+        { sourceId, url, titulo ->
+            FontesDaObra.marcarParaTestar(manga, sourceId)
+            abrir(sourceId, url, titulo)
+        }
+    }
 
     LaunchedEffect(manga.id, buscarSozinho, temNomes, titulosPt) {
         if (!buscarSozinho) return@LaunchedEffect
@@ -193,7 +218,8 @@ fun FontesDaObraSection(
                 },
                 trocando = trocandoId == fonte.sourceId,
                 ocupado = trocandoId != null,
-                onAbrirWebView = onAbrirWebView,
+                onAbrirWebView = abrirSite,
+                testando = fonte.sourceId in estado.testando,
             )
         }
         if (achadas.size > LINHAS_VISIVEIS) {
@@ -260,24 +286,34 @@ fun FontesDaObraSection(
                 onDismiss = { procurandoPt = false },
             )
         }
+        // Artur (26/12): "Fontes com erro (N)" pequeno e discreto, sempre fechado; toca para ver
         val comErro = estado.comErro
         if (comErro.isNotEmpty()) {
-            val mostrarErros = verErros || comErro.size <= 3
-            Text(
-                text = stringResource(KMR.strings.fontes_obra_com_erro, comErro.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.error,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = comErro.size > 3) { verErros = !verErros }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-            )
-            if (mostrarErros) {
+                    .clickable { verErros = !verErros }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(KMR.strings.fontes_obra_com_erro, comErro.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                )
+                Icon(
+                    imageVector = if (verErros) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            if (verErros) {
                 comErro.forEach { item ->
                     LinhaFonteComErro(
                         item = item,
-                        onAbrirWebView = onAbrirWebView,
+                        onAbrirWebView = abrirSite,
+                        testando = item.sourceId in estado.testando,
                     )
                 }
             }
@@ -296,6 +332,7 @@ private fun LinhaFonte(
     trocando: Boolean = false,
     ocupado: Boolean = false,
     onAbrirWebView: ((sourceId: Long, url: String, titulo: String) -> Unit)? = null,
+    testando: Boolean = false,
 ) {
     val motivoErro = fonte.erro?.let { SaudeFontesMotivo.classificar(it) }
     val mostraWebView = onAbrirWebView != null && fonte.erro != null && SaudeFontesMotivo.abrirSiteAjuda(motivoErro)
@@ -326,7 +363,9 @@ private fun LinhaFonte(
                 if (!fonte.atual) fonte.motivo?.let { SeloMotivo(it) }
             }
             Text(
-                text = if (fonte.erro != null && fonte.capitulos == null) {
+                text = if (testando) {
+                    stringResource(KMR.strings.fontes_obra_testando)
+                } else if (fonte.erro != null && fonte.capitulos == null) {
                     motivoFonte(motivoErro, fonte.erro)
                 } else {
                     resumoCapitulos(fonte, agora)
@@ -341,18 +380,19 @@ private fun LinhaFonte(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (mostraWebView) {
-            TextButton(
-                onClick = {
-                    val base = runCatching {
-                        (Injekt.get<SourceManager>().get(fonte.sourceId) as? HttpSource)?.baseUrl
-                    }.getOrNull()
-                    val url = base?.takeIf { it.isNotBlank() } ?: fonte.url
-                    onAbrirWebView(fonte.sourceId, url, fonte.nomeFonte)
-                },
-            ) {
-                Text(stringResource(KMR.strings.fontes_obra_abrir_webview), style = MaterialTheme.typography.labelLarge)
+        if (testando) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(horizontal = 12.dp).size(16.dp))
+        } else if (mostraWebView && onAbrirWebView != null) {
+            val base = remember(fonte.sourceId) {
+                runCatching { (Injekt.get<SourceManager>().get(fonte.sourceId) as? HttpSource)?.baseUrl }.getOrNull()
             }
+            BotoesSite(
+                sourceId = fonte.sourceId,
+                nomeFonte = fonte.nomeFonte,
+                urlSite = base?.takeIf { it.isNotBlank() } ?: fonte.url,
+                motivo = motivoErro,
+                onAbrirWebView = onAbrirWebView,
+            )
         }
         if (fonte.atual) Selo(stringResource(KMR.strings.fontes_obra_atual), MaterialTheme.colorScheme.secondaryContainer)
         if (melhor) Selo(stringResource(KMR.strings.fontes_obra_melhor), MaterialTheme.colorScheme.primaryContainer)
@@ -372,6 +412,7 @@ private fun LinhaFonte(
 private fun LinhaFonteComErro(
     item: FonteComErro,
     onAbrirWebView: ((sourceId: Long, url: String, titulo: String) -> Unit)?,
+    testando: Boolean = false,
 ) {
     val motivo = SaudeFontesMotivo.classificar(item.erro)
     Row(
@@ -394,35 +435,75 @@ private fun LinhaFonteComErro(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = motivoFonte(motivo, item.erro),
+                text = if (testando) stringResource(KMR.strings.fontes_obra_testando) else motivoFonte(motivo, item.erro),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (onAbrirWebView != null && !item.url.isNullOrBlank()) {
-            TextButton(onClick = { onAbrirWebView(item.sourceId, item.url, item.nomeFonte) }) {
-                Text(stringResource(KMR.strings.fontes_obra_abrir_webview), style = MaterialTheme.typography.labelLarge)
-            }
+        if (testando) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(horizontal = 12.dp).size(16.dp))
+        } else if (onAbrirWebView != null && !item.url.isNullOrBlank() && motivo !is SaudeFontesMotivo.Motivo.Assinantes) {
+            BotoesSite(
+                sourceId = item.sourceId,
+                nomeFonte = item.nomeFonte,
+                urlSite = item.url,
+                motivo = motivo,
+                onAbrirWebView = onAbrirWebView,
+            )
         }
     }
 }
 
+/**
+ * Artur (26/12): fonte que pede login ganha "Entrar" e "Criar conta" (endereços pela família da extensão, no WebView
+ * do app para o login ficar nos cookies do app); as demais, "WebView" na página inicial do site.
+ */
+@Composable
+private fun BotoesSite(
+    sourceId: Long,
+    nomeFonte: String,
+    urlSite: String,
+    motivo: SaudeFontesMotivo.Motivo?,
+    onAbrirWebView: (sourceId: Long, url: String, titulo: String) -> Unit,
+) {
+    if (motivo is SaudeFontesMotivo.Motivo.Login) {
+        val enderecos = remember(sourceId) { LoginFonte.daFonte(sourceId) }
+        Column(horizontalAlignment = Alignment.End) {
+            TextButton(onClick = { onAbrirWebView(sourceId, enderecos?.entrar ?: urlSite, nomeFonte) }) {
+                Text(stringResource(KMR.strings.fontes_obra_entrar), style = MaterialTheme.typography.labelLarge)
+            }
+            enderecos?.criarConta?.let { cadastro ->
+                TextButton(onClick = { onAbrirWebView(sourceId, cadastro, nomeFonte) }) {
+                    Text(stringResource(KMR.strings.fontes_obra_criar_conta), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    } else {
+        TextButton(onClick = { onAbrirWebView(sourceId, urlSite, nomeFonte) }) {
+            Text(stringResource(KMR.strings.fontes_obra_abrir_webview), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Artur (26/12): motivo curto e claro ("Pede login", "Site fora do ar", "Só para assinantes", "Demorou demais"…). */
 @Composable
 private fun motivoFonte(motivo: SaudeFontesMotivo.Motivo?, cru: String): String = when (motivo) {
-    is SaudeFontesMotivo.Motivo.ForaDoAr -> stringResource(KMR.strings.saude_fontes_motivo_fora_do_ar, motivo.codigo)
-    is SaudeFontesMotivo.Motivo.Cloudflare -> stringResource(KMR.strings.saude_fontes_motivo_cloudflare)
+    is SaudeFontesMotivo.Motivo.ForaDoAr -> stringResource(KMR.strings.fontes_obra_erro_fora)
+    is SaudeFontesMotivo.Motivo.Cloudflare -> stringResource(KMR.strings.fontes_obra_erro_cloudflare)
     is SaudeFontesMotivo.Motivo.Login -> if (motivo.discord) {
-        stringResource(KMR.strings.saude_fontes_motivo_login_discord)
+        stringResource(KMR.strings.fontes_obra_erro_login_discord)
     } else {
-        stringResource(KMR.strings.saude_fontes_motivo_login)
+        stringResource(KMR.strings.fontes_obra_erro_login)
     }
-    is SaudeFontesMotivo.Motivo.EnderecoMudou -> stringResource(KMR.strings.saude_fontes_motivo_endereco, motivo.codigo)
-    SaudeFontesMotivo.Motivo.MuitosPedidos -> stringResource(KMR.strings.saude_fontes_motivo_muitos)
-    SaudeFontesMotivo.Motivo.SemConexao -> stringResource(KMR.strings.saude_fontes_motivo_sem_conexao)
-    SaudeFontesMotivo.Motivo.Certificado -> stringResource(KMR.strings.saude_fontes_motivo_certificado)
-    is SaudeFontesMotivo.Motivo.OutroHttp -> stringResource(KMR.strings.saude_fontes_motivo_http, motivo.codigo)
+    is SaudeFontesMotivo.Motivo.EnderecoMudou -> stringResource(KMR.strings.fontes_obra_erro_endereco)
+    SaudeFontesMotivo.Motivo.MuitosPedidos -> stringResource(KMR.strings.fontes_obra_erro_muitos)
+    SaudeFontesMotivo.Motivo.SemConexao -> stringResource(KMR.strings.fontes_obra_erro_sem_conexao)
+    SaudeFontesMotivo.Motivo.Certificado -> stringResource(KMR.strings.fontes_obra_erro_certificado)
+    is SaudeFontesMotivo.Motivo.OutroHttp -> stringResource(KMR.strings.fontes_obra_erro_http, motivo.codigo)
+    SaudeFontesMotivo.Motivo.Assinantes -> stringResource(KMR.strings.fontes_obra_erro_assinantes)
+    SaudeFontesMotivo.Motivo.Demorou -> stringResource(KMR.strings.fontes_obra_erro_demorou)
     is SaudeFontesMotivo.Motivo.Outro, null -> cru
 }
 

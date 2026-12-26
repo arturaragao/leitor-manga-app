@@ -21,6 +21,17 @@ class ExtensoesRecomendadasTest {
     }
 
     @Test
+    fun `desativadas ficam fora das recomendadas`() {
+        val yomu = "eu.kanade.tachiyomi.extension.pt.sssscanlator"
+        ExtensoesRecomendadas.desativada(yomu, null) shouldBe true
+        ExtensoesRecomendadas.desativada(null, "Kagane") shouldBe true
+        ExtensoesRecomendadas.desativada(null, " Yomu Comics ") shouldBe true
+        ExtensoesRecomendadas.desativada(taiyo, "Taiyō") shouldBe false
+        (yomu in ExtensoesRecomendadas.PACOTES) shouldBe false
+        ExtensoesRecomendadas.faltando(setOf(yomu, taiyo), emptyList()) shouldContainExactly listOf(taiyo)
+    }
+
+    @Test
     fun `lista sem repeticao`() {
         ExtensoesRecomendadas.PACOTES.toSet().size shouldBe ExtensoesRecomendadas.PACOTES.size
     }

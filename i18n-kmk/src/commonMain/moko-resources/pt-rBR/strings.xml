@@ -520,4 +520,21 @@
     <string name="abrir_obra_abrindo">Abrindo %1$s…</string>
     <string name="abrir_obra_nao_achou">Não achei esta obra nas suas extensões</string>
     <string name="abrir_obra_escolher_manual">Escolher manualmente</string>
+    <!-- Artur 26/12: motivos curtos de erro em "Fontes desta obra" -->
+    <string name="fontes_obra_erro_login">Pede login</string>
+    <string name="fontes_obra_erro_login_discord">Pede login (Discord)</string>
+    <string name="fontes_obra_erro_fora">Site fora do ar</string>
+    <string name="fontes_obra_erro_assinantes">Só para assinantes</string>
+    <string name="fontes_obra_erro_demorou">Demorou demais</string>
+    <string name="fontes_obra_erro_cloudflare">Bloqueio do site (Cloudflare)</string>
+    <string name="fontes_obra_erro_endereco">Endereço mudou</string>
+    <string name="fontes_obra_erro_muitos">Muitos pedidos, tente depois</string>
+    <string name="fontes_obra_erro_sem_conexao">Site não encontrado</string>
+    <string name="fontes_obra_erro_certificado">Erro de certificado</string>
+    <string name="fontes_obra_erro_http">Erro %1$d</string>
+    <string name="fontes_obra_entrar">Entrar</string>
+    <string name="fontes_obra_criar_conta">Criar conta</string>
+    <string name="fontes_obra_testando">Testando de novo…</string>
+    <string name="webview_voltar_site">Voltar para o site</string>
+    <string name="webview_fora_do_site">Esta página não é o site da fonte (anúncio ou redirecionamento).</string>
 </resources>

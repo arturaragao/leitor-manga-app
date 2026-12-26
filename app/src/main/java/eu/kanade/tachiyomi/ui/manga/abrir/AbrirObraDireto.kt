@@ -190,11 +190,15 @@ object AbrirObraDireto {
                 )
             }.getOrDefault(emptySet())
         }
+        // Artur: extensões que ele tirou (só para assinantes / site morto) ficam de fora
+        val desativadas = runCatching { Injekt.get<ExtensionManager>().idsFontesDesativadas() }.getOrDefault(emptySet())
         return Injekt.get<SourceManager>().getVisibleSources()
             .asSequence()
             .filterIsInstance<CatalogueSource>()
             .filter {
                 it.id != MERGED_SOURCE_ID &&
+                    it.id !in desativadas &&
+                    !eu.kanade.tachiyomi.extension.ExtensoesRecomendadas.desativada(null, it.name) &&
                     !it.isLocalOrStub() &&
                     FontesDaObraLogic.prioridadeIdioma(it.lang) <= 2 &&
                     idiomaHabilitado(it.lang, enabledLanguages) &&

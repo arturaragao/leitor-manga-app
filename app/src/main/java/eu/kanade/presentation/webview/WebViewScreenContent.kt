@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +55,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.manga.fontes.LoginFonte
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
@@ -62,6 +66,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -87,6 +92,8 @@ fun WebViewScreenContent(
     onClearCookies: (String) -> Unit,
     headers: Map<String, String> = emptyMap(),
     onUrlChange: (String) -> Unit = {},
+    // Artur: WebView de uma fonte => se a página sair do site (anúncio/redirecionamento), oferece "Voltar para o site"
+    voltarAoSite: Boolean = false,
 ) {
     val coroutineScope = rememberCoroutineScope()
 
@@ -324,6 +331,33 @@ fun WebViewScreenContent(
                         },
                     )
 
+                    // Artur -->
+                    if (voltarAoSite && !LoginFonte.mesmoSite(currentUrl.toUri().host, headersHost)) {
+                        Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(KMR.strings.webview_fora_do_site),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = {
+                                        while (windowStack.size > 1) windowStack.pop()
+                                        windowStack.items.first().navigator.loadUrl(url, headers)
+                                    },
+                                ) {
+                                    Text(stringResource(KMR.strings.webview_voltar_site))
+                                }
+                            }
+                        }
+                    }
+                    // Artur <--
                     if (showCloudflareHelp) {
                         Surface(
                             modifier = Modifier.padding(8.dp),

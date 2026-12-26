@@ -73,6 +73,10 @@ class SourcePreferences(
     fun extensoesRecomendadasFeito() =
         preferenceStore.getBoolean(Preference.appStateKey("artur_ext_recomendadas_v1"), false)
 
+    // Artur: extensões desativadas (Yomu Comics, Kagane) desinstaladas uma vez
+    fun extensoesDesativadasRemovidas() =
+        preferenceStore.getBoolean(Preference.appStateKey("artur_ext_desativadas_v1"), false)
+
     // Artur: nomes das extensões cuja atualização automática falhou e já foram avisadas (não repete o aviso)
     fun falhasAtualizacaoAvisadas() =
         preferenceStore.getStringSet(Preference.appStateKey("artur_ext_falhas_avisadas"), emptySet())

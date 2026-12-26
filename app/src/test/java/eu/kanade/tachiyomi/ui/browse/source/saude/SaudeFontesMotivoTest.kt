@@ -16,6 +16,9 @@ class SaudeFontesMotivoTest {
         SaudeFontesMotivo.classificar("HTTP error 404") shouldBe Motivo.EnderecoMudou(404)
         SaudeFontesMotivo.classificar("HTTP error 429") shouldBe Motivo.MuitosPedidos
         SaudeFontesMotivo.classificar("Unable to resolve host \"x.com\"") shouldBe Motivo.SemConexao
+        SaudeFontesMotivo.classificar("Tempo esgotado") shouldBe Motivo.Demorou
+        SaudeFontesMotivo.classificar("timeout") shouldBe Motivo.Demorou
+        SaudeFontesMotivo.classificar("Exclusiva para assinantes") shouldBe Motivo.Assinantes
         SaudeFontesMotivo.classificar("algo estranho") shouldBe Motivo.Outro("algo estranho")
         SaudeFontesMotivo.classificar("  ") shouldBe null
     }

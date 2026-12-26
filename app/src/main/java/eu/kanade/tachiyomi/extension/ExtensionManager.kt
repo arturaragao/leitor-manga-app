@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.extension.model.isOutdatedComparedTo
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
+import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogD
 import exh.source.BlacklistedSources
@@ -231,6 +232,7 @@ class ExtensionManager(
         // Artur -->
         atualizarPendentesEmSegundoPlano()
         instalarRecomendadas(manual = false)
+        removerDesativadas()
         // Artur <--
     }
 
@@ -291,6 +293,28 @@ class ExtensionManager(
     // Artur <--
 
     // Artur -->
+    /**
+     * Desinstala uma vez as [ExtensoesRecomendadas.DESATIVADAS_PACOTES] (só para assinantes / site morto) que
+     * estiverem instaladas pelo instalador privado (sem janela do sistema). Instaladas como app comum ficam (a
+     * desinstalação pediria confirmação do sistema); elas já não são procuradas em "Fontes desta obra".
+     */
+    fun removerDesativadas() {
+        val feito = preferences.extensoesDesativadasRemovidas()
+        if (feito.get()) return
+        val instaladas = installedExtensionMapFlow.value.values
+        if (instaladas.isEmpty()) return
+        instaladas
+            .filter { ExtensoesRecomendadas.desativada(it.pkgName, it.name) && !context.isPackageInstalled(it.pkgName) }
+            .forEach { ext ->
+                runCatching { uninstallExtension(ext) }
+                    .onFailure { logcat(LogPriority.WARN, it) { "Não desinstalou a extensão desativada ${ext.pkgName}" } }
+            }
+        feito.set(true)
+    }
+
+    /** Ids das fontes das extensões desativadas (para "Fontes desta obra" e abrir obra não procurarem nelas). */
+    fun idsFontesDesativadas(): Set<Long> = ExtensoesRecomendadas.idsDesativados(installedExtensionMapFlow.value.values)
+
     private var instalandoRecomendadas: Job? = null
     private var ultimaTentativaRecomendadasMs: Long = 0L
 

@@ -39,6 +39,8 @@ class WebViewScreen(
             onShare = { screenModel.shareWebpage(context, it) },
             onOpenInBrowser = { screenModel.openInBrowser(context, it) },
             onClearCookies = screenModel::clearCookies,
+            // Artur: página de uma fonte que caiu em anúncio/redirecionamento => "Voltar para o site"
+            voltarAoSite = sourceId != null,
         )
 
         // KMK -->
