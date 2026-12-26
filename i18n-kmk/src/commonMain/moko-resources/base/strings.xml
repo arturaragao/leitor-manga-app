@@ -553,4 +553,7 @@
     <string name="fontes_obra_pt_vinculada">Linked: %1$s</string>
     <string name="discover_card_leitores">%1$s readers</string>
     <string name="abrir_obra_procurando">Looking for this title in your sources…</string>
+    <string name="abrir_obra_abrindo">Opening %1$s…</string>
+    <string name="abrir_obra_nao_achou">Couldn\'t find this title in your extensions</string>
+    <string name="abrir_obra_escolher_manual">Choose manually</string>
 </resources>

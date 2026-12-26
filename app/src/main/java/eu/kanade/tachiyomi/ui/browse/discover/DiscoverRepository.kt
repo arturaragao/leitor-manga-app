@@ -64,6 +64,8 @@ data class DiscoverMedia(
     val isAdult: Boolean = false,
     /** "Porque você leu X" (só Para você; nunca vai para o disco). */
     val because: String? = null,
+    // Artur: sinônimos do AniList (ex.: "SSS-Class Suicide Hunter") para achar a obra nas extensões
+    val synonyms: List<String> = emptyList(),
 )
 
 enum class DiscoverSort(val apiValue: String) {
@@ -944,6 +946,10 @@ class DiscoverRepository(
             startYear = obj["startDate"]?.jsonObjectOrNull()?.get("year")?.jsonPrimitive?.intOrNull,
             bannerUrl = obj["bannerImage"]?.jsonPrimitive?.contentOrNull,
             isAdult = obj["isAdult"]?.jsonPrimitive?.booleanOrNull ?: false,
+            synonyms = obj["synonyms"]?.jsonArrayOrNull()
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                ?.take(10)
+                ?: emptyList(),
         )
     }
 
@@ -962,6 +968,7 @@ class DiscoverRepository(
             id
             isAdult
             title { english romaji native }
+            synonyms
             coverImage { large }
             bannerImage
             averageScore

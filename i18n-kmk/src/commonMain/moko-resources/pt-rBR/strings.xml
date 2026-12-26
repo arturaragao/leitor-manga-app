@@ -517,4 +517,7 @@
     <string name="fontes_obra_pt_vinculada">Vinculada: %1$s</string>
     <string name="discover_card_leitores">%1$s leitores</string>
     <string name="abrir_obra_procurando">Procurando a obra nas suas fontes…</string>
+    <string name="abrir_obra_abrindo">Abrindo %1$s…</string>
+    <string name="abrir_obra_nao_achou">Não achei esta obra nas suas extensões</string>
+    <string name="abrir_obra_escolher_manual">Escolher manualmente</string>
 </resources>

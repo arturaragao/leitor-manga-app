@@ -20,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +57,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun ProcurarPtDialog(
     manga: Manga,
     textoInicial: String,
+    // Artur: nomes prováveis (apelidos, nomes PT de fora, dicionário de scans) para tocar e buscar
+    sugestoes: List<String> = emptyList(),
     onVincular: (FontesDaObra.ResultadoManual) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -86,6 +89,20 @@ fun ProcurarPtDialog(
         title = { Text(stringResource(KMR.strings.fontes_obra_procurar_pt)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sugestoes.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Artur: sem chave (nunca o título)
+                        items(sugestoes) { s ->
+                            SuggestionChip(
+                                onClick = {
+                                    texto = s
+                                    buscar()
+                                },
+                                label = { Text(s, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = texto,
                     onValueChange = { texto = it },

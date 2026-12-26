@@ -57,8 +57,60 @@ class FontesPtLogicTest {
             "SSS-Class Revival Hunter",
             "SSS",
             "Renascimento",
+            "Kim Gong-ja",
         )
         termos.size shouldBeLessThanOrEqual FontesPtLogic.MAX_TERMOS_PT
+        // nomes do dicionário de scans entram logo depois do título PT, antes do inglês
+        FontesPtLogic.termosPt(
+            base = listOf("Caçador de Renascimento Classe SSS"),
+            apelidos = emptyList(),
+            ingles = "SSS-Class Revival Hunter",
+            tituloFonte = null,
+            curtos = listOf("SSS"),
+            candidatos = listOf("Caçador Suicida", "Suicida", "Caçador"),
+        ) shouldBe listOf(
+            "Caçador de Renascimento Classe SSS",
+            "Caçador Suicida",
+            "Suicida",
+            "SSS-Class Revival Hunter",
+            "SSS",
+        )
+    }
+
+    @Test
+    fun `nomes PT provaveis saem de todos os nomes e nao so do titulo ingles principal`() {
+        val c = FontesPtLogic.candidatosPt(
+            listOf("SSS-Class Revival Hunter", "SSS-Class Suicide Hunter", "SSS-Geup Jasal Hunter", "SSS급 자살헌터"),
+        )
+        c shouldContain "Caçador Suicida"
+        c shouldContain "Rank-SSS"
+        c shouldContain "Suicida"
+        c.first() shouldBe "Caçador Suicida"
+        // com um nome traduzido por inteiro, a frase meio traduzida fica de fora
+        c shouldNotContain "Caçador Revival"
+        c.size shouldBeLessThanOrEqual FontesPtLogic.MAX_CANDIDATOS_PT
+    }
+
+    @Test
+    fun `dicionario de scans mantem a ordem com of e poe o nucleo primeiro sem of`() {
+        FontesPtLogic.candidatosPt(listOf("Tower of God")) shouldContain "Torre de Deus"
+        FontesPtLogic.candidatosPt(listOf("Omniscient Reader")) shouldContain "Leitor Onisciente"
+        FontesPtLogic.candidatosPt(listOf("S-Rank Necromancer")).let {
+            it shouldContain "Necromante"
+            it shouldContain "Rank-S"
+        }
+        // nome que já é português ou em outro alfabeto não vira candidato
+        FontesPtLogic.candidatosPt(listOf("Caçador Suicida", "전지적 독자 시점")) shouldBe emptyList()
+    }
+
+    @Test
+    fun `sugestoes em portugues com apelido aprendido primeiro`() {
+        FontesPtLogic.sugestoesPt(
+            apelidos = listOf("Caçador Suicida Rank-SSS"),
+            externos = listOf("O Caçador Suicida de Rank SSS"),
+            nomes = listOf("SSS-Class Revival Hunter", "SSS-Class Suicide Hunter"),
+            titulosPt = listOf("Caçador Revival Classe SSS"),
+        ).take(3) shouldBe listOf("Caçador Suicida Rank-SSS", "O Caçador Suicida de Rank SSS", "Caçador Suicida")
     }
 
     @Test

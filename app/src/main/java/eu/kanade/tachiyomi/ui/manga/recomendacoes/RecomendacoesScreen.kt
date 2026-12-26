@@ -79,6 +79,7 @@ import eu.kanade.tachiyomi.ui.browse.discover.discoverErrorText
 import eu.kanade.tachiyomi.ui.browse.discover.statusLabel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.manga.abrir.PedidoAbrir
 import eu.kanade.tachiyomi.ui.manga.abrir.rememberAbrirObraDireto
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.core.common.preference.Preference
@@ -117,8 +118,8 @@ class RecomendacoesScreen(
             RecomendacoesScreenModel(mangaId, titulo, buscas.toList(), anilistId)
         }
         val state by screenModel.state.collectAsState()
-        // Artur: tocar abre a obra da biblioteca ou a obra achada sozinha numa extensão (PT-BR primeiro);
-        // sem achar em ~10 s, cai na Busca Global
+        // Artur: tocar abre a obra da biblioteca ou a obra achada sozinha numa extensão; sem achar, aviso com
+        // "Procurar em português" / "Escolher manualmente" (Busca Global só se ele tocar)
         val abrirObra = rememberAbrirObraDireto()
         val abrir: (RecMedia) -> Unit = { item ->
             val libraryId = RecomendacaoLogic.naBiblioteca(item, state.biblioteca)
@@ -126,12 +127,19 @@ class RecomendacoesScreen(
                 navigator.push(MangaScreen(libraryId))
             } else {
                 val (termo, alternativas) = DiscoverLogic.termosBuscaFontes(item.media)
-                val outros = (alternativas + item.synonyms.take(3))
+                val outros = (alternativas + item.synonyms + item.media.synonyms)
                     .filter { DiscoverLogic.normalizeTitle(it).isNotEmpty() }
                     .distinctBy { DiscoverLogic.normalizeTitle(it) }
                     .filter { DiscoverLogic.normalizeTitle(it) != DiscoverLogic.normalizeTitle(termo) }
-                abrirObra.abrir(termo, outros, item.media.titleEnglish) {
-                    navigator.push(GlobalSearchScreen(termo, alternativas = outros))
+                val pedido = PedidoAbrir(
+                    titulo = termo,
+                    outrosNomes = outros,
+                    ingles = item.media.titleEnglish,
+                    anilistId = item.media.id,
+                    capaUrl = item.media.coverUrl,
+                )
+                abrirObra.abrir(pedido) {
+                    navigator.push(GlobalSearchScreen(termo, alternativas = outros.take(3)))
                 }
             }
         }

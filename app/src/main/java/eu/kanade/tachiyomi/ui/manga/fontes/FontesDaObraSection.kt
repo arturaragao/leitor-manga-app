@@ -240,9 +240,19 @@ fun FontesDaObraSection(
         }
         if (procurandoPt) {
             val context = androidx.compose.ui.platform.LocalContext.current
+            // Artur: apelidos aprendidos → nomes PT de fora → dicionário de scans (todos os nomes) → tradução do servidor
+            val sugestoes = remember(chaveObra, nomes, ingles, titulosPt) {
+                FontesPtLogic.sugestoesPt(
+                    ApelidosObra.apelidos(chaveObra),
+                    ApelidosObra.externosGuardados(chaveObra),
+                    listOfNotNull(ingles) + nomes,
+                    titulosPt,
+                )
+            }
             ProcurarPtDialog(
                 manga = manga,
-                textoInicial = titulosPt.firstOrNull() ?: ingles ?: manga.title,
+                textoInicial = sugestoes.firstOrNull() ?: ingles ?: manga.title,
+                sugestoes = sugestoes,
                 onVincular = { r ->
                     FontesDaObra.vincular(manga, r.sourceId, r.url, r.titulo, r.thumbnailUrl)
                     context.toast(context.stringResource(KMR.strings.fontes_obra_pt_vinculada, r.nomeFonte))
