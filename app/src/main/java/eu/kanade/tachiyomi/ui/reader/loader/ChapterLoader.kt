@@ -6,21 +6,34 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
+import eu.kanade.tachiyomi.ui.manga.fontes.FontesPtLogic
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MergedMangaReference
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.io.Format
+
+// KMK -->
+private const val NOVA_TENTATIVA_MS = 1_500L
+private const val TEMPO_RESERVA_MS = 45_000L
+// KMK <--
 
 /**
  * Loader used to retrieve the [PageLoader] for a given chapter.
@@ -58,15 +71,22 @@ class ChapterLoader(
                 // KMK -->
                 // Artur: download quebrado ou apagado (ex.: "apagar ao ler") => lê pela internet em vez de fechar o leitor
                 val brutas = try {
-                    loader.getPages().also { if (it.isEmpty() && loader is DownloadPageLoader) error("vazio") }
+                    try {
+                        loader.getPages().also { if (it.isEmpty() && loader is DownloadPageLoader) error("vazio") }
+                    } catch (e: Throwable) {
+                        val online = source as? HttpSource
+                        if (loader !is DownloadPageLoader || online == null || source is MergedSource) throw e
+                        logcat(LogPriority.WARN, e) { "Download de ${chapter.chapter.name} falhou; lendo online" }
+                        runCatching { loader.recycle() }
+                        loader = HttpPageLoader(chapter, online)
+                        chapter.pageLoader = loader
+                        loader.getPages()
+                    }
                 } catch (e: Throwable) {
-                    val online = source as? HttpSource
-                    if (loader !is DownloadPageLoader || online == null || source is MergedSource) throw e
-                    logcat(LogPriority.WARN, e) { "Download de ${chapter.chapter.name} falhou; lendo online" }
-                    runCatching { loader.recycle() }
-                    loader = HttpPageLoader(chapter, online)
-                    chapter.pageLoader = loader
-                    loader.getPages()
+                    // Artur: a fonte não entregou as páginas (rede, Cloudflare/Turnstile, HTTP…) => outra fonte
+                    val online = chapter.pageLoader as? HttpPageLoader
+                    if (e is CancellationException || online == null || source is MergedSource) throw e
+                    paginasDeReserva(chapter, online, e)
                 }
                 val pages = brutas.onEach { it.chapter = chapter }
                 // KMK <--
@@ -93,6 +113,78 @@ class ChapterLoader(
             }
         }
     }
+
+    // KMK -->
+    /**
+     * Artur: tenta mais uma vez em silêncio e, se falhar de novo, lê o mesmo capítulo por outra fonte da mesma obra
+     * (PT-BR primeiro; [CapituloOutraFonte]) com um aviso curto. O progresso continua no capítulo da obra aberta
+     * ([chapter]). Sem outra fonte com o capítulo, o erro original sobe (tela de erro com "Tentar de novo").
+     */
+    private suspend fun paginasDeReserva(chapter: ReaderChapter, online: HttpPageLoader, erro: Throwable): List<ReaderPage> {
+        logcat(LogPriority.WARN, erro) { "Páginas de ${chapter.chapter.name} falharam; tentando de novo" }
+        delay(NOVA_TENTATIVA_MS)
+        try {
+            return online.getPages()
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+        }
+        CapituloOutraFonte.marcarFalha(manga.source)
+        val numero = chapter.chapter.chapter_number.toDouble()
+        if (numero < 0) throw erro
+        val opcoes = try {
+            CapituloOutraFonte.opcoes(manga)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e) { "Outras fontes da obra não responderam" }
+            emptyList()
+        }
+        for (op in opcoes) {
+            val alvo = try {
+                CapituloOutraFonte.capitulo(op, numero)
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                null
+            }
+            if (alvo == null) continue
+            val reserva = ReaderChapter(alvo.chapter)
+            val local = alvo.mangaLocal
+            val baixado = local != null && downloadManager.isChapterDownloaded(
+                chapterName = alvo.chapter.name,
+                chapterScanlator = alvo.chapter.scanlator,
+                chapterUrl = alvo.chapter.url,
+                mangaTitle = local.ogTitle,
+                sourceId = local.source,
+                skipCache = true,
+            )
+            val novo: PageLoader = if (baixado && local != null) {
+                DownloadPageLoader(reserva, local, alvo.source, downloadManager, downloadProvider)
+            } else {
+                HttpPageLoader(reserva, alvo.source)
+            }
+            val paginas = try {
+                withTimeoutOrNull(TEMPO_RESERVA_MS) { novo.getPages() }
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                null
+            }
+            if (paginas.isNullOrEmpty()) {
+                runCatching { novo.recycle() }
+                CapituloOutraFonte.marcarFalha(op.sourceId)
+                continue
+            }
+            runCatching { online.recycle() }
+            chapter.pageLoader = novo
+            logcat { "${chapter.chapter.name} lido pela fonte ${alvo.nomeFonte}" }
+            withUIContext {
+                context.toast(
+                    context.stringResource(KMR.strings.leitor_outra_fonte, FontesPtLogic.numeroCapitulo(numero), alvo.nomeFonte),
+                )
+            }
+            return paginas
+        }
+        throw erro
+    }
+    // KMK <--
 
     /**
      * Checks [chapter] to be loaded based on present pages and loader in addition to state.

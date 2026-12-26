@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import eu.kanade.tachiyomi.ui.browse.source.saude.SaudeFontesMotivo
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
@@ -552,11 +553,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
 
-        if (failedUpdates.isNotEmpty()) {
+        // KMK -->
+        // Artur: falha por verificação anti-robô (Cloudflare/Turnstile/captcha) fica só no registro de erros
+        val falhasAvisar = failedUpdates.count { !SaudeFontesMotivo.antiRobo(it.second) }
+        if (falhasAvisar > 0) {
             notifier.showUpdateErrorNotification(
-                failedUpdates.size,
+                falhasAvisar,
             )
         }
+        // KMK <--
 
         // KMK -->
         val errorMangaIds = getLibraryUpdateErrors.await().map { it.mangaId }.toSet()

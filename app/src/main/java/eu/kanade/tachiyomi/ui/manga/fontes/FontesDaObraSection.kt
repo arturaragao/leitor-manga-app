@@ -494,6 +494,9 @@ private fun motivoFonte(motivo: SaudeFontesMotivo.Motivo?, cru: String): String 
     is SaudeFontesMotivo.Motivo.Cloudflare -> stringResource(KMR.strings.fontes_obra_erro_cloudflare)
     is SaudeFontesMotivo.Motivo.Login -> if (motivo.discord) {
         stringResource(KMR.strings.fontes_obra_erro_login_discord)
+    } else if (motivo.verificacao) {
+        // Artur: Turnstile/captcha da fonte (ex.: ToonLivre); com a conta logada a fonte não pede
+        stringResource(KMR.strings.fontes_obra_erro_verificacao)
     } else {
         stringResource(KMR.strings.fontes_obra_erro_login)
     }

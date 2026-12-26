@@ -244,6 +244,8 @@ private fun motivoClaro(motivo: SaudeFontesMotivo.Motivo?, cru: String): String 
     is SaudeFontesMotivo.Motivo.Cloudflare -> stringResource(KMR.strings.saude_fontes_motivo_cloudflare)
     is SaudeFontesMotivo.Motivo.Login -> if (motivo.discord) {
         stringResource(KMR.strings.saude_fontes_motivo_login_discord)
+    } else if (motivo.verificacao) {
+        stringResource(KMR.strings.fontes_obra_erro_verificacao)
     } else {
         stringResource(KMR.strings.saude_fontes_motivo_login)
     }

@@ -29,4 +29,34 @@ class SaudeFontesMotivoTest {
         SaudeFontesMotivo.abrirSiteAjuda(Motivo.Cloudflare(403)) shouldBe true
         SaudeFontesMotivo.abrirSiteAjuda(Motivo.ForaDoAr(502)) shouldBe false
     }
+
+    @Test
+    fun `detecta verificacao anti-robo pela mensagem`() {
+        SaudeFontesMotivo.antiRobo("Verificação de segurança falhou, tente novamente") shouldBe true
+        SaudeFontesMotivo.antiRobo("VERIFICACAO DE SEGURANCA FALHOU") shouldBe true
+        SaudeFontesMotivo.antiRobo("Failed to bypass Cloudflare") shouldBe true
+        SaudeFontesMotivo.antiRobo("Turnstile token not found") shouldBe true
+        SaudeFontesMotivo.antiRobo("Captcha required") shouldBe true
+        SaudeFontesMotivo.antiRobo("Challenge needs interaction") shouldBe true
+        SaudeFontesMotivo.antiRobo("HTTP error 404") shouldBe false
+        SaudeFontesMotivo.antiRobo("Espaço insuficiente") shouldBe false
+        SaudeFontesMotivo.antiRobo(null as String?) shouldBe false
+    }
+
+    private class CaptchaException : Exception()
+
+    @Test
+    fun `detecta verificacao anti-robo pelo tipo e pela causa`() {
+        SaudeFontesMotivo.antiRobo(CaptchaException()) shouldBe true
+        SaudeFontesMotivo.antiRobo(RuntimeException("x", java.io.IOException("Verificação de segurança falhou"))) shouldBe true
+        SaudeFontesMotivo.antiRobo(java.io.IOException("timeout")) shouldBe false
+        SaudeFontesMotivo.antiRobo(null as Throwable?) shouldBe false
+    }
+
+    @Test
+    fun `verificacao da fonte vira pede login`() {
+        SaudeFontesMotivo.classificar("Verificação de segurança falhou, tente novamente") shouldBe
+            Motivo.Login(discord = false, verificacao = true)
+        SaudeFontesMotivo.classificar("Failed to bypass Cloudflare") shouldBe Motivo.Cloudflare(null)
+    }
 }

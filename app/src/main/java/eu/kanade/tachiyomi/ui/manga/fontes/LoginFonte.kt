@@ -44,12 +44,17 @@ object LoginFonte {
         return partes.takeLast(n).joinToString(".")
     }
 
+    const val TOONLIVRE_ID = 2834885536325274328L
+
     private val SEGUNDO_NIVEL = setOf("com", "net", "org", "co", "gov", "edu")
 
     /** Endereços da fonte instalada [sourceId]; null se não é uma fonte de site. */
     fun daFonte(sourceId: Long): Enderecos? {
         val fonte = runCatching { Injekt.get<SourceManager>().get(sourceId) as? HttpSource }.getOrNull() ?: return null
         val base = runCatching { fonte.baseUrl }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        // Artur: ToonLivre (pt.mangalivre) entra pela página inicial (lá ficam Entrar/Cadastrar); logado, ela não
+        // pede a verificação Turnstile para abrir os capítulos
+        if (sourceId == TOONLIVRE_ID) return Enderecos(base.trimEnd('/'), null)
         val familias = generateSequence<Class<*>>(fonte.javaClass) { it.superclass }
             .takeWhile { it != HttpSource::class.java && it != Any::class.java }
             .map { it.simpleName.lowercase() }

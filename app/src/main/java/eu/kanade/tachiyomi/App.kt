@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.data.coil.PagePreviewFetcher
 import eu.kanade.tachiyomi.data.coil.PagePreviewKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.ObraParadaJob
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -382,6 +383,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         // AM (DISCORD) -->
         DiscordRPCService.start(applicationContext)
         // <-- AM (DISCORD)
+
+        // KMK -->
+        // Artur: com o app aberto a verificação anti-robô das fontes passa no WebView invisível
+        runCatching { Injekt.get<DownloadManager>().retentarAntiRobo() }
+        // KMK <--
     }
 
     override fun onStop(owner: LifecycleOwner) {

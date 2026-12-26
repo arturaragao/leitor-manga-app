@@ -96,6 +96,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.browse.source.saude.SaudeFontesMotivo
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.manga.fontes.LoginFonte
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
@@ -1344,9 +1345,13 @@ class ReaderActivity : BaseActivity() {
                 finish()
             }
             .setNegativeButton(stringResource(MR.strings.action_close)) { _, _ -> finish() }
-        if (source != null && !urlWebView.isNullOrBlank()) {
-            builder.setNeutralButton(stringResource(KMR.strings.leitor_erro_webview)) { _, _ ->
-                webViewErroLauncher.launch(WebViewActivity.newIntent(this, urlWebView, source.id, manga?.title))
+        // Artur: verificação/login (ex.: Turnstile da ToonLivre) => "Entrar no site" na página de login da fonte;
+        // logado no WebView do app, a fonte para de pedir a verificação
+        val entrar = if (motivo is SaudeFontesMotivo.Motivo.Login) source?.let { LoginFonte.daFonte(it.id)?.entrar } else null
+        if (source != null && !(entrar ?: urlWebView).isNullOrBlank()) {
+            val rotulo = if (entrar != null) KMR.strings.leitor_erro_entrar_site else KMR.strings.leitor_erro_webview
+            builder.setNeutralButton(stringResource(rotulo)) { _, _ ->
+                webViewErroLauncher.launch(WebViewActivity.newIntent(this, entrar ?: urlWebView!!, source.id, manga?.title))
             }
         }
         builder.show()
@@ -1503,6 +1508,20 @@ class ReaderActivity : BaseActivity() {
     fun requestPreloadChapter(chapter: ReaderChapter) {
         lifecycleScope.launchIO { viewModel.preload(chapter) }
     }
+
+    // KMK -->
+    /** Artur: "Entrar no site" do erro de capítulo (verificação/login): página de login da fonte no WebView do app. */
+    fun entrarNoSite() {
+        val source = viewModel.getSource() as? HttpSource ?: return
+        val url = LoginFonte.daFonte(source.id)?.entrar ?: source.baseUrl
+        startActivity(WebViewActivity.newIntent(this, url, source.id, viewModel.manga?.title))
+    }
+
+    /** Artur: o erro de capítulo pede login/verificação no site (mostra "Entrar no site"). */
+    fun erroPedeLogin(error: Throwable): Boolean =
+        viewModel.getSource() is HttpSource &&
+            (SaudeFontesMotivo.classificar(error.message) is SaudeFontesMotivo.Motivo.Login || SaudeFontesMotivo.antiRobo(error))
+    // KMK <--
 
     /**
      * Called from the viewer to toggle the visibility of the menu. It's implemented on the

@@ -537,4 +537,7 @@
     <string name="fontes_obra_testando">Testando de novo…</string>
     <string name="webview_voltar_site">Voltar para o site</string>
     <string name="webview_fora_do_site">Esta página não é o site da fonte (anúncio ou redirecionamento).</string>
+    <string name="fontes_obra_erro_verificacao">Verificação do site — entre na sua conta para não precisar</string>
+    <string name="leitor_outra_fonte">Lendo o capítulo %1$s pela fonte %2$s</string>
+    <string name="leitor_erro_entrar_site">Entrar no site</string>
 </resources>

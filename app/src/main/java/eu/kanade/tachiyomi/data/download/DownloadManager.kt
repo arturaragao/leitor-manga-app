@@ -81,6 +81,13 @@ class DownloadManager(
         }
     }
 
+    // KMK -->
+    /** Artur: app veio para a frente: tenta de novo os capítulos parados por verificação anti-robô (Turnstile etc.). */
+    fun retentarAntiRobo() {
+        if (downloader.temAntiRoboParado()) startDownloads()
+    }
+    // KMK <--
+
     /**
      * Tells the downloader to pause downloads.
      */

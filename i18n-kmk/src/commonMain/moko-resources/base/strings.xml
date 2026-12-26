@@ -573,4 +573,7 @@
     <string name="fontes_obra_testando">Testing again…</string>
     <string name="webview_voltar_site">Back to the site</string>
     <string name="webview_fora_do_site">This page is not the source\'s site (ad or redirect).</string>
+    <string name="fontes_obra_erro_verificacao">Site verification — log in to your account to skip it</string>
+    <string name="leitor_outra_fonte">Reading chapter %1$s from %2$s</string>
+    <string name="leitor_erro_entrar_site">Log in to the site</string>
 </resources>

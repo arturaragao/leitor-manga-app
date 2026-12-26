@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 
 /**
  * Holder of the webtoon viewer that contains a chapter transition.
@@ -149,5 +150,16 @@ class WebtoonTransitionHolder(
 
         pagesContainer.addView(textView)
         pagesContainer.addView(retryBtn)
+        // KMK -->
+        // Artur: verificação/login da fonte (ex.: Turnstile) => "Entrar no site" (login no WebView do app)
+        if (viewer.activity.erroPedeLogin(error)) {
+            val entrarBtn = AppCompatButton(context).apply {
+                wrapContent()
+                text = context.stringResource(KMR.strings.leitor_erro_entrar_site)
+                setOnClickListener { viewer.activity.entrarNoSite() }
+            }
+            pagesContainer.addView(entrarBtn)
+        }
+        // KMK <--
     }
 }

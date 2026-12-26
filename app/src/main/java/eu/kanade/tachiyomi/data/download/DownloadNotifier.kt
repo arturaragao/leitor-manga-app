@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.ui.browse.source.saude.SaudeFontesMotivo
 import eu.kanade.tachiyomi.util.lang.chop
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
@@ -237,6 +238,12 @@ internal class DownloadNotifier(private val context: Context) {
      */
     fun onError(error: String? = null, chapter: String? = null, mangaTitle: String? = null, mangaId: Long? = null) {
         // KMK -->
+        // Artur: verificação anti-robô (Cloudflare/Turnstile/captcha) nunca vira notificação; o downloader tenta de
+        // novo com o app aberto ou baixa por outra fonte
+        if (SaudeFontesMotivo.antiRobo(error)) {
+            isDownloading = false
+            return
+        }
         val oculto = mangaId != null && protegidas[mangaId] == true
         // KMK <--
         // Create notification

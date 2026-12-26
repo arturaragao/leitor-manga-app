@@ -12,6 +12,8 @@ import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.browse.source.saude.SaudeFontesMotivo
+import eu.kanade.tachiyomi.ui.reader.loader.CapituloOutraFonte
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.saveTo
@@ -68,6 +70,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -120,6 +123,11 @@ class Downloader(
      */
     @Volatile
     var isPaused: Boolean = false
+
+    // KMK -->
+    /** Artur: capítulos parados por verificação anti-robô (id do capítulo → falhas), sem notificação. */
+    private val antiRobo = ConcurrentHashMap<Long, Int>()
+    // KMK <--
 
     init {
         launchNow {
@@ -265,7 +273,9 @@ class Downloader(
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e)
-            notifier.onError(e.message)
+            // KMK -->
+            if (!SaudeFontesMotivo.antiRobo(e)) notifier.onError(e.message)
+            // KMK <--
             stop()
         }
     }
@@ -427,6 +437,11 @@ class Downloader(
 
             if (!isDownloadSuccessful(download, tmpDir)) {
                 download.status = Download.State.ERROR
+                // KMK -->
+                if (pageList.any { (it.status as? Page.State.Error)?.error?.let(SaudeFontesMotivo::antiRobo) == true }) {
+                    aposAntiRobo(download)
+                }
+                // KMK <--
                 return
             }
 
@@ -453,9 +468,46 @@ class Downloader(
             // If the page list threw, it will resume here
             logcat(LogPriority.ERROR, error)
             download.status = Download.State.ERROR
+            // KMK -->
+            if (SaudeFontesMotivo.antiRobo(error)) {
+                aposAntiRobo(download)
+                return
+            }
+            // KMK <--
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
         }
     }
+
+    // KMK -->
+    /**
+     * Artur: erro anti-robô (Cloudflare/Turnstile/captcha) não vira notificação. 1ª falha: fica na fila (em erro) e é
+     * tentado de novo quando o app vem para a frente ([temAntiRoboParado]; com o app aberto o desafio passa no WebView
+     * invisível). 2ª falha: sai da fila em silêncio e, se uma obra do grupo da mesma obra tem o capítulo, baixa por ela.
+     */
+    private fun aposAntiRobo(download: Download) {
+        val id = download.chapter.id
+        val falhas = antiRobo.merge(id, 1, Int::plus) ?: 1
+        logcat(LogPriority.WARN) { "Verificação anti-robô em ${download.chapter.name} (falha $falhas)" }
+        if (falhas < 2) return
+        antiRobo.remove(id)
+        removeFromQueue(download)
+        scope.launchIO {
+            try {
+                val (manga, chapter) = CapituloOutraFonte.paraBaixar(download.manga, download.chapter) ?: return@launchIO
+                queueChapters(manga, listOf(chapter), autoStart = false)
+                Injekt.get<DownloadManager>().startDownloads()
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                logcat(LogPriority.ERROR, e) { "Download por outra fonte falhou" }
+            }
+        }
+    }
+
+    /** Artur: há capítulo parado por verificação anti-robô esperando nova tentativa. */
+    fun temAntiRoboParado(): Boolean =
+        !isRunning && antiRobo.isNotEmpty() &&
+            queueState.value.any { it.status == Download.State.ERROR && it.chapter.id in antiRobo }
+    // KMK <--
 
     /**
      * Gets the image from the filesystem if it exists or downloads it otherwise.
@@ -502,7 +554,11 @@ class Downloader(
             // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error(e)
-            notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
+            // KMK -->
+            if (!SaudeFontesMotivo.antiRobo(e)) {
+                notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
+            }
+            // KMK <--
         }
     }
 
