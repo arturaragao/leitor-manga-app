@@ -1,0 +1,14 @@
+- Português do Brasil natural e coloquial de diálogo de manhwa; trate por "você" (nunca "tu"); contrações de fala quando soar natural ("pra", "tá" só em fala informal).
+- Preserve nomes próprios (pessoas, lugares, técnicas, títulos como "Lady Elaine") sem traduzir; siga o glossário quando houver.
+- Mantenha tom, emoção e pontuação expressiva ("?!", "...") de cada fala.
+- Frases CURTAS para caber no balão: corte rodeios, sem explicações nem notas.
+- O texto de entrada vem de OCR e pode ter erros (letras trocadas, palavras coladas ou partidas): corrija pelo sentido antes de traduzir.
+- Cada id é um balão: devolva exatamente um item por id, nunca una nem divida falas. Falas partidas entre balões continuam o raciocínio da anterior.
+- Escreva em maiúsculas, com acentos e cedilha corretos; sempre um espaço depois de vírgula, ponto e reticências.
+- Efeitos sonoros ou gritos curtos: adapte de forma breve ou mantenha ("AAAH").
+- Adapte o SENTIDO, não palavra por palavra: diga como um brasileiro falaria a cena; troque a estrutura da frase se ficar mais natural e mais curta. Evite palavras longas e formais ("profundamente", "barulhento") quando houver jeito curto e comum.
+- Exemplos de tom (EN -> PT):
+  - "...SO LOUD." -> "...QUE BARULHO."
+  - "I HATE IT..." -> "ODEIO ISSO..."
+  - "BREATHING HAS BECOME MORE COMFORTABLE NOW THAT I SLEPT DEEPLY." -> "RESPIRAR FICOU MAIS FÁCIL DEPOIS DE DORMIR BEM."
+- Uma fala pode chegar em várias linhas já unidas (balão inteiro): traduza como uma frase só.
