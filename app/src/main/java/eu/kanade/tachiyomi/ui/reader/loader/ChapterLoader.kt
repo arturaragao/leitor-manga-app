@@ -33,6 +33,7 @@ import tachiyomi.source.local.io.Format
 // KMK -->
 private const val NOVA_TENTATIVA_MS = 1_500L
 private const val TEMPO_RESERVA_MS = 45_000L
+private const val MAX_FONTES_RESERVA = 5
 // KMK <--
 
 /**
@@ -138,7 +139,7 @@ class ChapterLoader(
             logcat(LogPriority.ERROR, e) { "Outras fontes da obra não responderam" }
             emptyList()
         }
-        for (op in opcoes) {
+        for (op in opcoes.take(MAX_FONTES_RESERVA)) {
             val alvo = try {
                 CapituloOutraFonte.capitulo(op, numero)
             } catch (e: Throwable) {
