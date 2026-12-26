@@ -952,6 +952,17 @@ class ReaderViewModel @JvmOverloads constructor(
 
     fun getSource() = manga?.source?.let { sourceManager.getOrStub(it) } as? HttpSource
 
+    // KMK -->
+    /** Artur: endereço do capítulo que se tentou abrir, mesmo se ele não carregou (verificação do site). */
+    fun urlCapituloTentado(): String? {
+        val source = getSource() ?: return null
+        val chapter = getCurrentChapter()?.chapter
+            ?: runCatching { chapterList.firstOrNull { it.chapter.id == chapterId }?.chapter }.getOrNull()
+            ?: return null
+        return runCatching { source.getChapterUrl(chapter) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+    // KMK <--
+
     fun getChapterUrl(): String? {
         val sChapter = getCurrentChapter()?.chapter ?: return null
         val source = if (manga?.source == MERGED_SOURCE_ID) {

@@ -121,6 +121,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.VerticalPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.security.SecretVaultManager
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSite
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import eu.kanade.tachiyomi.util.system.isNightMode
@@ -1324,6 +1325,18 @@ class ReaderActivity : BaseActivity() {
         if (isFinishing || isDestroyed) return
         val source = viewModel.getSource() as? HttpSource
         val manga = viewModel.manga
+        // Artur: barreira do site (Turnstile/Cloudflare) que não passou sozinha e nenhuma outra fonte tem o capítulo
+        // => abre a página do capítulo no WebView do app com o aviso "Toque na verificação"; fecha sozinho quando
+        // passa e o leitor recarrega (webViewErroLauncher). Uma vez por domínio a cada 10 min (sem loop).
+        val urlCapitulo = viewModel.urlCapituloTentado()
+        if (source != null && urlCapitulo != null && LiberacaoSite.precisa(error) &&
+            LiberacaoSite.podeAbrirVisivel(urlCapitulo)
+        ) {
+            webViewErroLauncher.launch(
+                WebViewActivity.newIntent(this, urlCapitulo, source.id, manga?.title, verificacao = true),
+            )
+            return
+        }
         val urlWebView = assistUrl
             ?: source?.let { s ->
                 runCatching { manga?.let { s.getMangaUrl(it.toSManga()) } }.getOrNull()?.takeIf { it.isNotBlank() }

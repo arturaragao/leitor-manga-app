@@ -14,6 +14,8 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.saude.SaudeFontesMotivo
 import eu.kanade.tachiyomi.ui.reader.loader.CapituloOutraFonte
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSite
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSiteLogic
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.saveTo
@@ -69,6 +71,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -386,7 +389,9 @@ class Downloader(
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
-                val pages = download.source.getPageList(download.chapter.toSChapter())
+                // KMK -->
+                val pages = paginasComLiberacao(download)
+                // KMK <--
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -499,6 +504,32 @@ class Downloader(
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "Download por outra fonte falhou" }
+            }
+        }
+    }
+
+    /**
+     * Artur: lista de páginas; se o site barrar (403/Cloudflare/Turnstile) e o app estiver na frente, passa a
+     * verificação num WebView invisível ([LiberacaoSite]) e tenta mais uma vez antes de deixar o capítulo para depois.
+     */
+    private suspend fun paginasComLiberacao(download: Download): List<Page> {
+        val chapter = download.chapter.toSChapter()
+        return try {
+            download.source.getPageList(chapter)
+        } catch (e: Throwable) {
+            if (e is CancellationException || !LiberacaoSite.precisa(e) || !LiberacaoSite.appNaFrente()) throw e
+            val url = runCatching { download.source.getChapterUrl(chapter) }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: throw e
+            val resultado = LiberacaoSite.liberar(download.source, url)
+            // a verificação ficou na tela: trata como anti-robô (sem notificação, nova tentativa depois)
+            if (resultado == LiberacaoSiteLogic.Resultado.DESAFIO) throw IOException("Cloudflare: ${e.message}", e)
+            try {
+                download.source.getPageList(chapter)
+            } catch (e2: Throwable) {
+                if (e2 is CancellationException) throw e2
+                // havia verificação na página: idem
+                if (resultado == LiberacaoSiteLogic.Resultado.LIBEROU) throw IOException("Cloudflare: ${e2.message}", e2)
+                throw e2
             }
         }
     }

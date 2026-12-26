@@ -3,6 +3,7 @@ package eu.kanade.presentation.webview
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Message
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -56,12 +58,15 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.fontes.LoginFonte
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSite
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSiteLogic
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -94,6 +99,10 @@ fun WebViewScreenContent(
     onUrlChange: (String) -> Unit = {},
     // Artur: WebView de uma fonte => se a página sair do site (anúncio/redirecionamento), oferece "Voltar para o site"
     voltarAoSite: Boolean = false,
+    // KMK -->
+    // Artur: modo verificação (capítulo barrado por Turnstile/Cloudflare): aviso no topo e chama isto quando passa
+    aoLiberar: (() -> Unit)? = null,
+    // KMK <--
 ) {
     val coroutineScope = rememberCoroutineScope()
 
@@ -127,6 +136,29 @@ fun WebViewScreenContent(
     }
 
     val headersHost = remember { url.toUri().host }
+
+    // KMK -->
+    if (aoLiberar != null) {
+        LaunchedEffect(Unit) {
+            val detector = LiberacaoSiteLogic.Detector(estavelMs = 4_000L)
+            var carregouEm = 0L
+            while (true) {
+                delay(1_000L)
+                val janela = windowStack.items.firstOrNull() ?: continue
+                val view = janela.webView ?: continue
+                if (carregouEm == 0L && janela.state.loadingState is LoadingState.Finished) {
+                    carregouEm = SystemClock.elapsedRealtime()
+                }
+                val desafio = LiberacaoSite.lerDesafio(view) ?: continue
+                val ms = if (carregouEm == 0L) 0L else SystemClock.elapsedRealtime() - carregouEm
+                if (detector.avaliar(desafio, LiberacaoSite.cookie(url), ms)) {
+                    aoLiberar()
+                    break
+                }
+            }
+        }
+    }
+    // KMK <--
 
     val webClient = remember {
         object : AccompanistWebViewClient() {
@@ -331,6 +363,20 @@ fun WebViewScreenContent(
                         },
                     )
 
+                    // KMK -->
+                    if (aoLiberar != null) {
+                        Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+                            Text(
+                                text = stringResource(KMR.strings.verificacao_toque_aviso),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                    // KMK <--
                     // Artur -->
                     if (voltarAoSite && !LoginFonte.mesmoSite(currentUrl.toUri().host, headersHost)) {
                         Surface(color = MaterialTheme.colorScheme.errorContainer) {

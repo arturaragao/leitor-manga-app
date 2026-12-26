@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.ui.manga.fontes.FontesPtLogic
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSite
+import eu.kanade.tachiyomi.ui.webview.LiberacaoSiteLogic
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -123,11 +125,22 @@ class ChapterLoader(
      */
     private suspend fun paginasDeReserva(chapter: ReaderChapter, online: HttpPageLoader, erro: Throwable): List<ReaderPage> {
         logcat(LogPriority.WARN, erro) { "Páginas de ${chapter.chapter.name} falharam; tentando de novo" }
-        delay(NOVA_TENTATIVA_MS)
-        try {
-            return online.getPages()
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+        // Artur: barreira do site (403/Cloudflare/Turnstile) => liberação silenciosa num WebView invisível antes de
+        // tentar de novo; se a verificação não passa sozinha, segue direto para outra fonte
+        val http = source as? HttpSource
+        val liberacao = if (http != null && LiberacaoSite.precisa(erro)) {
+            val url = runCatching { http.getChapterUrl(chapter.chapter) }.getOrNull()?.takeIf { it.isNotBlank() }
+            url?.let { LiberacaoSite.liberar(http, it) }
+        } else {
+            null
+        }
+        if (liberacao == null) delay(NOVA_TENTATIVA_MS)
+        if (liberacao != LiberacaoSiteLogic.Resultado.DESAFIO) {
+            try {
+                return online.getPages()
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+            }
         }
         CapituloOutraFonte.marcarFalha(manga.source)
         val numero = chapter.chapter.chapter_number.toDouble()

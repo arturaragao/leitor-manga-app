@@ -82,6 +82,16 @@ class WebViewActivity : BaseActivity() {
                 onShare = this::shareWebpage,
                 onOpenInBrowser = this::openInBrowser,
                 onClearCookies = this::clearCookies,
+                // KMK -->
+                aoLiberar = if (intent.extras?.getBoolean(VERIFICACAO_KEY) == true) {
+                    {
+                        setResult(RESULT_OK)
+                        finish()
+                    }
+                } else {
+                    null
+                },
+                // KMK <--
             )
         }
         // AM (DISCORD) -->
@@ -141,12 +151,28 @@ class WebViewActivity : BaseActivity() {
         private const val SOURCE_KEY = "source_key"
         private const val TITLE_KEY = "title_key"
 
-        fun newIntent(context: Context, url: String, sourceId: Long? = null, title: String? = null): Intent {
+        // KMK -->
+        /** Artur: modo verificação: aviso "Toque na verificação" e fecha sozinho quando ela passa. */
+        private const val VERIFICACAO_KEY = "artur_verificacao_key"
+        // KMK <--
+
+        fun newIntent(
+            context: Context,
+            url: String,
+            sourceId: Long? = null,
+            title: String? = null,
+            // KMK -->
+            verificacao: Boolean = false,
+            // KMK <--
+        ): Intent {
             return Intent(context, WebViewActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(URL_KEY, url)
                 putExtra(SOURCE_KEY, sourceId)
                 putExtra(TITLE_KEY, title)
+                // KMK -->
+                if (verificacao) putExtra(VERIFICACAO_KEY, true)
+                // KMK <--
             }
         }
     }

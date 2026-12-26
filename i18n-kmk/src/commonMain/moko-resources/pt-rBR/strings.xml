@@ -540,4 +540,5 @@
     <string name="fontes_obra_erro_verificacao">Verificação do site — entre na sua conta para não precisar</string>
     <string name="leitor_outra_fonte">Lendo o capítulo %1$s pela fonte %2$s</string>
     <string name="leitor_erro_entrar_site">Entrar no site</string>
+    <string name="verificacao_toque_aviso">Toque na verificação; o capítulo abre sozinho depois</string>
 </resources>
