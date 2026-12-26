@@ -132,7 +132,8 @@ data object LibraryTab : Tab {
             // SY -->
             val started = LibraryUpdateJob.startNow(
                 context = context,
-                category = if (state.groupType == LibraryGroup.BY_DEFAULT) category else null,
+                // Artur: a grade única da biblioteca não é categoria do banco => atualiza a biblioteca toda
+                category = if (state.groupType == LibraryGroup.BY_DEFAULT && !state.bibliotecaUnica) category else null,
                 group = state.groupType,
                 groupExtra = when (state.groupType) {
                     LibraryGroup.BY_DEFAULT -> null
@@ -399,7 +400,9 @@ data object LibraryTab : Tab {
                         currentPage = state.coercedActiveCategoryIndex,
                         // KMK: o status do topo conta como filtro (mensagem "nada encontrado")
                         hasActiveFilters = state.hasActiveFilters || state.filtroStatus != null,
-                        showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
+                        // KMK: sem abas de categoria na biblioteca principal (os chips de status filtram)
+                        showPageTabs = !state.bibliotecaUnica &&
+                            (state.showCategoryTabs || !state.searchQuery.isNullOrEmpty()),
                         onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
                         onClickManga = { navigator.push(MangaScreen(it)) },
                         onContinueReadingClicked = { it: LibraryManga ->
@@ -445,10 +448,6 @@ data object LibraryTab : Tab {
                     // SY <--
                     // KMK -->
                     categories = state.libraryData.categories.filterNot(Category::isSystemCategory),
-                    onEditCategories = {
-                        onDismissRequest()
-                        navigator.push(CategoryScreen())
-                    },
                     // KMK <--
                 )
             }

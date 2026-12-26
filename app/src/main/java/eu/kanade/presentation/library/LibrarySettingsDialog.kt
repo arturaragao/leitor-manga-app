@@ -1,30 +1,23 @@
 package eu.kanade.presentation.library
 
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.TabbedDialog
@@ -34,13 +27,11 @@ import eu.kanade.tachiyomi.ui.library.LibrarySettingsScreenModel
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
-import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryGroup
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.model.sort
-import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -49,10 +40,8 @@ import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.IconItem
 import tachiyomi.presentation.core.components.SettingsChipRow
-import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.components.SortItem
-import tachiyomi.presentation.core.components.TriStateItem
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -67,13 +56,12 @@ fun LibrarySettingsDialog(
     // KMK -->
     @Suppress("UNUSED_PARAMETER")
     categories: List<Category>,
-    onEditCategories: () -> Unit = {},
     // KMK <--
 ) {
     TabbedDialog(
         onDismissRequest = onDismissRequest,
+        // Artur: a aba Filtrar saiu (os chips de status no topo da biblioteca são o filtro)
         tabTitles = persistentListOf(
-            stringResource(MR.strings.action_filter),
             stringResource(MR.strings.action_sort),
             stringResource(MR.strings.action_display),
             // SY -->
@@ -87,21 +75,15 @@ fun LibrarySettingsDialog(
                 .verticalScroll(rememberScrollState()),
         ) {
             when (page) {
-                0 -> FilterPage(
-                    screenModel = screenModel,
-                    // KMK -->
-                    onEditCategories = onEditCategories,
-                    // KMK <--
-                )
-                1 -> SortPage(
+                0 -> SortPage(
                     category = category,
                     screenModel = screenModel,
                 )
-                2 -> DisplayPage(
+                1 -> DisplayPage(
                     screenModel = screenModel,
                 )
                 // SY -->
-                3 -> GroupPage(
+                2 -> GroupPage(
                     screenModel = screenModel,
                     hasCategories = hasCategories,
                 )
@@ -109,36 +91,6 @@ fun LibrarySettingsDialog(
             }
         }
     }
-}
-
-@Suppress("UnusedReceiverParameter")
-@Composable
-private fun ColumnScope.FilterPage(
-    screenModel: LibrarySettingsScreenModel,
-    onEditCategories: () -> Unit,
-) {
-    val filterDownloaded by screenModel.libraryPreferences.filterDownloaded().collectAsState()
-    val downloadedOnly by screenModel.preferences.downloadedOnly().collectAsState()
-
-    TriStateItem(
-        label = stringResource(MR.strings.label_downloaded),
-        state = if (downloadedOnly) {
-            TriState.ENABLED_IS
-        } else {
-            filterDownloaded
-        },
-        enabled = !downloadedOnly,
-        onClick = { screenModel.toggleFilter(LibraryPreferences::filterDownloaded) },
-    )
-    // Artur: "Não lidos" e "Concluído" saíram (os chips Lendo/Plano de ler/Em pausa/Concluído/Todos substituem)
-    // KMK -->
-    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-    IconItem(
-        label = stringResource(MR.strings.action_edit_categories),
-        icon = Icons.Outlined.Edit,
-        onClick = onEditCategories,
-    )
-    // KMK <--
 }
 
 @Suppress("UnusedReceiverParameter")

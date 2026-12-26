@@ -221,6 +221,7 @@ class LibraryScreenModel(
         screenModelScope.launchIO {
             getLibraryManga.subscribe().conflate().collect { atualizarNaoLidosReais(it) }
         }
+        limparFiltrosAntigos()
         // KMK <--
         // KMK -->
         SecretVaultManager.isUnlocked
@@ -424,6 +425,7 @@ class LibraryScreenModel(
                         showHiddenCategories,
                         isSecretMode,
                         secretCategoryIds,
+                        sort,
                         // KMK <--
                     )
                     .applySort(
@@ -431,7 +433,8 @@ class LibraryScreenModel(
                         data.tracksMap,
                         data.loggedInTrackerIds,
                         // SY -->
-                        sort.takeIf { groupType != LibraryGroup.BY_DEFAULT },
+                        // Artur: a grade única da biblioteca usa a ordem geral (Ordenar)
+                        sort.takeIf { groupType != LibraryGroup.BY_DEFAULT || !isSecretMode },
                         // SY <--
                     )
                     // KMK -->
@@ -707,6 +710,7 @@ class LibraryScreenModel(
         showHiddenCategories: Boolean,
         isSecretMode: Boolean,
         secretCategoryIds: Set<Long>,
+        sort: LibrarySort,
         // KMK <--
     ): Map<Category, List</* LibraryItem */ Long>> {
         // KMK -->
@@ -746,6 +750,21 @@ class LibraryScreenModel(
                             // KMK <--
                             .orEmpty()
                     }
+                // KMK -->
+                // Artur: fora do cofre, todas as obras numa grade só (sem abas de categoria); as categorias
+                // continuam no banco e as mesmas regras (ocultas/secretas) decidem quais obras entram.
+                if (!isSecretMode) {
+                    return mapOf(
+                        Category(
+                            ID_BIBLIOTECA_UNICA,
+                            preferences.context.stringResource(MR.strings.label_library),
+                            0,
+                            sort.type.flag or sort.direction.flag,
+                            false,
+                        ) to grouped.values.flatten().distinct(),
+                    )
+                }
+                // KMK <--
                 return if (isSecretMode && nsfwOverflowIds.isNotEmpty()) {
                     grouped + (
                         Category(
@@ -1697,6 +1716,27 @@ class LibraryScreenModel(
         mutableState.update { it.copy(filtroStatus = status) }
     }
 
+    /**
+     * Artur: a aba Filtrar saiu da biblioteca (os chips de status são o filtro). Filtros antigos que ficaram
+     * ligados não têm mais como ser desligados na tela, então são zerados para não esconder obras nem
+     * deixar o botão de filtro colorido.
+     */
+    private fun limparFiltrosAntigos() {
+        listOf(
+            libraryPreferences.filterDownloaded(),
+            libraryPreferences.filterUnread(),
+            libraryPreferences.filterStarted(),
+            libraryPreferences.filterBookmarked(),
+            libraryPreferences.filterCompleted(),
+            libraryPreferences.filterIntervalCustom(),
+            libraryPreferences.filterLewd(),
+        )
+            .plus(trackerManager.trackers.map { libraryPreferences.filterTracking(it.id.toInt()) })
+            .filter { it.get() != TriState.DISABLED }
+            .forEach { it.set(TriState.DISABLED) }
+        if (libraryPreferences.filterCategories().get()) libraryPreferences.filterCategories().set(false)
+    }
+
     /** Artur: chamado ao sair do app (ON_STOP); ver [LibraryPreferences.filtroStatusRecente]. */
     fun lembrarFiltroStatus() {
         libraryPreferences.filtroStatusRecente()
@@ -1997,6 +2037,11 @@ class LibraryScreenModel(
          */
         val displayedCategories: List<Category> = groupedFavorites.keys.toList()
 
+        // KMK -->
+        /** Artur: biblioteca principal numa grade só, sem abas de categoria (o cofre continua por categoria). */
+        val bibliotecaUnica: Boolean = groupType == LibraryGroup.BY_DEFAULT && !isSecretMode
+        // KMK <--
+
         val coercedActiveCategoryIndex = /* KMK --> */ displayedCategories.indexOfFirst { it.id == activeCategoryId }
             .takeIf { it != -1 } ?: activeCategoryIndex
             // KMK <--
@@ -2087,6 +2132,11 @@ class LibraryScreenModel(
     )
 
     companion object {
+        // KMK -->
+        /** Artur: id da grade única da biblioteca (não existe no banco; -1 já é a sobra do cofre). */
+        const val ID_BIBLIOTECA_UNICA = -3L
+        // KMK <--
+
         /** List of MangaDex UUIDs subject to DMCA takedowns */
         @Volatile
         private var mangaDexDmcaUuids = hashSetOf<String>()
