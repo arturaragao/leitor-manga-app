@@ -38,6 +38,8 @@ object ExtensoesRecomendadas {
         "en.atsumaru",
         "en.asurascans",
         "en.flamecomics",
+        // Artur (27/12): MangaBuddy virou "MangaK" (mangak.io) na keiyoushi; mesmo pacote e mesmo id de fonte
+        // (5020395055978987501), então as obras antigas continuam abrindo e a atualização chega sozinha
         "en.mangabuddy",
         "en.mangakakalot",
         "en.toonily",

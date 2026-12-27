@@ -577,4 +577,5 @@
     <string name="leitor_outra_fonte">Reading chapter %1$s from %2$s</string>
     <string name="leitor_erro_entrar_site">Log in to the site</string>
     <string name="verificacao_toque_aviso">Tap the verification; the chapter opens by itself afterwards</string>
+    <string name="historico_remover_obra">Remove the reading history of this title (all of its sources)?</string>
 </resources>

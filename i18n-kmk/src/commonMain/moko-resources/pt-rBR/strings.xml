@@ -541,4 +541,5 @@
     <string name="leitor_outra_fonte">Lendo o capítulo %1$s pela fonte %2$s</string>
     <string name="leitor_erro_entrar_site">Entrar no site</string>
     <string name="verificacao_toque_aviso">Toque na verificação; o capítulo abre sozinho depois</string>
+    <string name="historico_remover_obra">Apagar o histórico de leitura desta obra (todas as fontes)?</string>
 </resources>

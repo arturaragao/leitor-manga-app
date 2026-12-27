@@ -116,15 +116,8 @@ data object HistoryTab : Tab {
             is HistoryScreenModel.Dialog.Delete -> {
                 HistoryDeleteDialog(
                     onDismissRequest = onDismissRequest,
-                    onDelete = { all ->
-                        // KMK -->
-                        if (all) {
-                            screenModel.removeAllFromHistory(dialog.histories)
-                        } else {
-                            screenModel.removeFromHistory(dialog.histories)
-                        }
-                        // KMK <--
-                    },
+                    // KMK: cada linha é a obra inteira (todas as fontes): apagar tira o histórico da obra
+                    onDelete = { screenModel.removeFromHistory(dialog.histories) },
                 )
             }
             is HistoryScreenModel.Dialog.DeleteAll -> {

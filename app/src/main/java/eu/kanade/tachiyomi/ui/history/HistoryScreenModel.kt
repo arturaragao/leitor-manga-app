@@ -11,6 +11,8 @@ import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.ui.browse.discover.DiscoverLogic
+import eu.kanade.tachiyomi.ui.manga.fontes.ObraGrupo
 import eu.kanade.tachiyomi.ui.security.SecretVaultManager
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
@@ -98,6 +100,7 @@ class HistoryScreenModel(
             ) { query, itemPreferences -> query to itemPreferences }
                 .flatMapLatest { (query, pref) ->
                     subscribeHistory(query, pref)
+                        .map(::porObra)
                         // KMK <--
                         .distinctUntilChanged()
                         .catch { error ->
@@ -106,12 +109,15 @@ class HistoryScreenModel(
                         }
                         .flowOn(Dispatchers.IO)
                 }
-                .collect { newList ->
+                .collect { linhas ->
                     mutableState.update {
                         it.copy(
                             // KMK -->
                             isLoading = false,
-                            list = newList.toImmutableList(),
+                            list = linhas.map { linha -> linha.principal }.toImmutableList(),
+                            mangasDaLinha = linhas.associate { linha ->
+                                linha.principal.id to linha.membros.map { m -> m.mangaId }.distinct()
+                            },
                             // KMK <--
                         )
                     }
@@ -147,6 +153,7 @@ class HistoryScreenModel(
             // filter change and never loads if the history query fails. If this query fails, fall back to the list
             // on screen, which a failed query leaves as it was.
             val latestHistory = subscribeHistory(state.value.searchQuery, getHistoryItemPreferenceFlow().first())
+                .map { lista -> porObra(lista).map { it.principal } }
                 .catch { error ->
                     logcat(LogPriority.ERROR, error)
                     emit(state.value.list)
@@ -171,16 +178,14 @@ class HistoryScreenModel(
     }
 
     // KMK -->
+    /**
+     * Artur: cada linha é uma obra (todas as fontes dela), então apagar a linha apaga o histórico da obra inteira;
+     * apagar só o capítulo mostrado faria aparecer de novo outra entrada da mesma obra.
+     */
     fun removeFromHistory(toDelete: List<HistoryWithRelations>) {
+        val mangas = state.value.mangasDaLinha
         screenModelScope.launchIO {
-            removeHistory.await(toDelete.map { it.id })
-        }
-        toggleSelectionMode(false)
-    }
-
-    fun removeAllFromHistory(toDelete: List<HistoryWithRelations>) {
-        screenModelScope.launchIO {
-            removeHistory.awaitManga(toDelete.map { it.mangaId })
+            removeHistory.awaitManga(toDelete.flatMap { mangas[it.id] ?: listOf(it.mangaId) }.distinct())
         }
         toggleSelectionMode(false)
     }
@@ -461,6 +466,27 @@ class HistoryScreenModel(
         }
     }
 
+    /**
+     * Artur: uma linha por obra. Chaves: grupo da mesma obra entre fontes ([ObraGrupo]) e o título normalizado (nome
+     * mostrado e original), assim entradas de fontes diferentes e cópias da migração ("Ler aqui") viram uma só.
+     */
+    private fun porObra(lista: List<HistoryWithRelations>): List<HistoricoPorObra.Linha<HistoryWithRelations>> =
+        HistoricoPorObra.agrupar(
+            lista,
+            chaves = { item ->
+                listOfNotNull(
+                    ObraGrupo.chaveDe(item.mangaId),
+                    tituloChave(item.title),
+                    tituloChave(item.ogTitle),
+                )
+            },
+            lidoEm = { it.readAt?.time ?: 0L },
+            duracao = { it.readDuration },
+        )
+
+    private fun tituloChave(titulo: String): String? =
+        DiscoverLogic.normalizeTitle(titulo).takeIf { it.length >= 4 }?.let { "t$it" }
+
     fun showFilterDialog() {
         mutableState.update { it.copy(dialog = Dialog.FilterSheet) }
     }
@@ -478,6 +504,8 @@ class HistoryScreenModel(
         val searchQuery: String? = null,
         // KMK -->
         val list: ImmutableList<HistoryWithRelations> = persistentListOf(),
+        /** Artur: id da entrada mostrada → obras (fontes) que a linha junta. */
+        val mangasDaLinha: Map<Long, List<Long>> = emptyMap(),
         val isLoading: Boolean = true,
         // KMK <--
         val dialog: Dialog? = null,

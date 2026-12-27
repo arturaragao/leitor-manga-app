@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
+import eu.kanade.tachiyomi.ui.history.HistoricoPorObra
 import eu.kanade.tachiyomi.ui.reader.chapter.ReaderChapterItem
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
@@ -106,6 +107,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.Instant
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Presenter used by the activity to perform background operations.
@@ -245,6 +247,15 @@ class ReaderViewModel @JvmOverloads constructor(
      * The time the chapter was started reading
      */
     private var chapterReadStartTime: Long? = null
+
+    // KMK -->
+    /**
+     * Artur: capítulos mostrados na tela nesta sessão do leitor (id → quando a 1ª página apareceu e páginas vistas).
+     * O histórico só é gravado para capítulo lido de verdade ([HistoricoPorObra.leituraReal]).
+     */
+    private data class Leitura(val inicioMs: Long, val paginas: Set<Int>)
+    private val leituras = ConcurrentHashMap<Long, Leitura>()
+    // KMK <--
 
     private var chapterToDownload: Download? = null
 
@@ -697,6 +708,15 @@ class ReaderViewModel @JvmOverloads constructor(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
 
+        // KMK -->
+        selectedChapter.chapter.id?.let { id ->
+            leituras.compute(id) { _, atual ->
+                atual?.copy(paginas = atual.paginas + page.index)
+                    ?: Leitura(System.currentTimeMillis(), setOf(page.index))
+            }
+        }
+        // KMK <--
+
         // Save last page read and mark as read if needed
         viewModelScope.launchNonCancellable {
             updateChapterProgress(selectedChapter, page/* SY --> */, hasExtraPage/* SY <-- */)
@@ -922,6 +942,13 @@ class ReaderViewModel @JvmOverloads constructor(
             val endTime = Date()
             val sessionReadDuration = chapterReadStartTime?.let { endTime.time - it } ?: 0
             chapterReadStartTime = null
+
+            // KMK -->
+            // Artur: sem leitura de verdade (abriu e saiu, ficou em segundo plano, página nunca apareceu) não entra no
+            // histórico; antes qualquer pausa do leitor gravava o capítulo atual
+            val leitura = leituras[chapterId]
+            if (!HistoricoPorObra.leituraReal(leitura?.inicioMs, leitura?.paginas?.size ?: 0, endTime.time)) return@let
+            // KMK <--
 
             upsertHistory.await(HistoryUpdate(chapterId, endTime, sessionReadDuration))
         }
