@@ -26,13 +26,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Liberar disco e criar swap (runner privado tem pouco espaço/RAM)
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell /usr/local/julia* || true
-          sudo docker image prune -af >/dev/null 2>&1 || true
-          sudo swapoff -a || true
-          sudo fallocate -l 6G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
-          free -h; df -h / | tail -1
+      # 28/12/2026: repo público usa o runner de 4 núcleos, 16 GB e ~70 GB livres; a limpeza de disco + swap
+      # (feita para o runner privado) custava ~1 min por rodada e não é mais necessária.
+      - name: Máquina
+        run: nproc; free -h | head -2; df -h / | tail -1
 
       - name: Formatação, compilação e testes
-        run: ./gradlew spotlessCheck compileReleaseKotlin testReleaseUnitTest --continue --build-cache --no-parallel -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        run: ./gradlew spotlessCheck compileReleaseKotlin testReleaseUnitTest --continue --build-cache --parallel -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" -Pkotlin.daemon.jvmargs=-Xmx3g
