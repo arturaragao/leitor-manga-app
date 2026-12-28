@@ -32,4 +32,4 @@ jobs:
         run: nproc; free -h | head -2; df -h / | tail -1
 
       - name: Formatação, compilação e testes
-        run: ./gradlew spotlessCheck compileReleaseKotlin testReleaseUnitTest --continue --build-cache --parallel -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" -Pkotlin.daemon.jvmargs=-Xmx3g
+        run: ./gradlew spotlessCheck compileReleaseKotlin testReleaseUnitTest --continue --build-cache --no-parallel -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
